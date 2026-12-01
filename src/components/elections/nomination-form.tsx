@@ -277,7 +277,7 @@ export function NominationForm({ electionId, posts, fullName, email, onSubmitted
           <h2 id="nom-section-profile" className="text-lg font-bold text-text-dark">
             2. Your profile
           </h2>
-          <p className="text-sm text-text-medium">This will be shared with members if you are confirmed as a candidate.</p>
+          <p className="text-sm text-text-medium">This can be shared with members if you are confirmed as a candidate.</p>
         </div>
 
         <WordLimitedTextarea

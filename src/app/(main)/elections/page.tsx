@@ -9,7 +9,8 @@ import { Card, ElectionPageShell, ProfileText, Spinner } from '@/components/elec
 import type { ElectionsResponse, MyNomination } from '@/components/elections/types';
 import { NOT_A_VOTER_MESSAGE } from '@/lib/elections';
 
-const DEFAULT_TITLE = 'ABCC Board Election: Nominations';
+const DEFAULT_TITLE = 'ABCC Board Election';
+const SUBTITLE = 'Nomination Form';
 
 export default function ElectionsPage() {
   const { status } = useSession();
@@ -54,7 +55,7 @@ export default function ElectionsPage() {
   const title = election?.title || DEFAULT_TITLE;
 
   return (
-    <ElectionPageShell title={title} subtitle={election?.intro || undefined}>
+    <ElectionPageShell title={title} subtitle={SUBTITLE}>
       <div className="space-y-6" aria-live="polite">
         {loadError && (
           <Card>
@@ -123,6 +124,12 @@ function ElectionBody({
     </a>
   );
 
+  const intro = election.intro ? (
+    <Card>
+      <p className="whitespace-pre-line text-base text-text-dark leading-relaxed">{election.intro}</p>
+    </Card>
+  ) : null;
+
   let main: React.ReactNode;
   if (nomination) {
     main = <SubmittedNomination nomination={nomination} thankYou={thankYou} contact={contact} />;
@@ -185,6 +192,7 @@ function ElectionBody({
   return (
     <>
       {candidatesLink}
+      {intro}
       {main}
       {commissionerLink}
     </>
@@ -223,7 +231,7 @@ function SubmittedNomination({ nomination, thankYou, contact }: { nomination: My
         <ProfileText>{nomination.about}</ProfileText>
         <h3 className="mt-4 mb-1 text-base font-semibold text-text-dark">What you would like to work on for ABCC</h3>
         <ProfileText>{nomination.goals}</ProfileText>
-        <p className="mt-4 text-sm text-text-medium">You confirmed all five declarations.</p>
+        <p className="mt-4 text-sm text-text-medium">You confirmed all the declarations.</p>
       </Card>
     </>
   );

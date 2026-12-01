@@ -343,7 +343,7 @@ function Positions({ election, onChanged }: { election: AdminElection; onChanged
   return (
     <div className={section}>
       <h3 className="text-lg font-semibold text-gray-900">Positions</h3>
-      <p className="mt-1 text-sm text-gray-600">With one position, members aren’t asked to choose. With several, they pick one (one nomination per member).</p>
+      <p className="mt-1 text-sm text-gray-600">With one position, members aren’t asked to choose. Use that for the Board election: one position such as <strong>Board member</strong> with 5 seats (the Board chooses its officers). With several positions, members pick one (one nomination per member).</p>
       <ul className="mt-3 divide-y divide-gray-200 border border-gray-200 rounded-md">
         {election.posts.length === 0 && <li className="p-3 text-sm text-gray-600">No positions yet. Add one so members can nominate.</li>}
         {election.posts.map((p) => (

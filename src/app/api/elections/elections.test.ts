@@ -213,7 +213,7 @@ describe('submitting', () => {
     const log = state.sqlite.prepare('SELECT * FROM "ElectionLog" WHERE nominationId = ?').all(id) as Array<Record<string, string>>;
     expect(log).toHaveLength(1);
     expect(log[0]).toMatchObject({ action: 'nomination_submitted', actorEmail: 'voter@example.org', ip: '203.0.113.9', userAgent: 'TestBrowser/1.0' });
-    expect(JSON.parse(log[0].details).snapshot.declarations).toHaveLength(5);
+    expect(JSON.parse(log[0].details).snapshot.declarations).toHaveLength(DECLARATIONS.length);
 
     await settleBackground();
     // No Elections address set: the Commissioners' copy goes to the organization email
@@ -277,7 +277,7 @@ describe('submitting', () => {
         city: '',
         about: Array.from({ length: 151 }, () => 'word').join(' '),
         goals: '',
-        declarations: DECLARATIONS.slice(0, 4).map((d) => d.id),
+        declarations: DECLARATIONS.slice(0, -1).map((d) => d.id),
       }),
     );
     expect(res.status).toBe(400);
