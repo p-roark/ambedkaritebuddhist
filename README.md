@@ -1,8 +1,9 @@
 # Ambedkarite Buddhist Community Website
 
-A full-stack community platform for Ambedkarite Buddhists in Canada. Features event management, membership, donations, student resources, and a contact system — built entirely on Cloudflare's edge infrastructure.
+Website of the Ambedkarite Buddhist Community of Canada (ABCC). Invite-only membership, events, donations, resources, a contact system and an admin dashboard — running on Cloudflare Workers.
 
-**Organization:** Ambedkarite Buddhist Organization Canada (Nonprofit)
+- **Live:** https://www.ambedkaritebuddhist.org (`release` branch)
+- **Preview:** https://ambedkaritebuddhist-preview.workers.dev (`dev` branch)
 
 ---
 
@@ -10,13 +11,14 @@ A full-stack community platform for Ambedkarite Buddhists in Canada. Features ev
 
 | Layer | Technology |
 |---|---|
-| Framework | Next.js 16 (App Router, edge runtime) |
+| Framework | Next.js 16 (App Router) |
 | Language | TypeScript (strict) |
 | Styling | Tailwind CSS + shadcn/ui |
 | Database | Cloudflare D1 (SQLite) via Drizzle ORM |
-| Auth | NextAuth.js v5 (JWT + Google OAuth) |
+| Auth | Auth.js / NextAuth v5 (JWT; Google + optional email link) |
 | Storage | Cloudflare R2 (event images) |
-| Hosting | Cloudflare Pages |
+| Email | Gmail API (Workspace service account) |
+| Hosting | Cloudflare Workers via OpenNext |
 | Package Manager | pnpm |
 
 > For full architecture details see [docs/architecture.md](docs/architecture.md).
@@ -29,7 +31,7 @@ A full-stack community platform for Ambedkarite Buddhists in Canada. Features ev
 
 - Node.js 18+
 - pnpm
-- Cloudflare account with D1 and R2 configured
+- Cloudflare account with D1 and R2 configured (see `wrangler.toml`)
 
 ### Install
 
@@ -59,13 +61,9 @@ CLOUDFLARE_D1_TOKEN=
 ### Run Locally
 
 ```bash
-pnpm pages:dev    # Recommended — runs wrangler dev with full CF bindings
-```
-
-Or for standard Next.js dev (limited Cloudflare binding support):
-
-```bash
-pnpm dev
+pnpm db:migrate:local   # first time: set up the local D1 database
+pnpm dev                # Next.js dev server with emulated Cloudflare bindings
+pnpm pages:dev          # build and run in the local Workers runtime
 ```
 
 ---
@@ -78,8 +76,7 @@ This project uses **Cloudflare D1** (SQLite) with **Drizzle ORM**.
 # Apply migrations to local database
 pnpm db:migrate:local
 
-# Apply migrations to production
-pnpm db:migrate:remote
+# Remote databases are migrated automatically by CI on deploy
 
 # Generate a new migration after editing src/db/schema.ts
 pnpm db:generate
@@ -95,8 +92,8 @@ Schema is defined in `src/db/schema.ts`.
 ## Build & Deploy
 
 ```bash
-# Build for Cloudflare Pages
-pnpm pages:build
+# Build for Cloudflare Workers (what CI runs)
+pnpm workers:build
 
 # Type check
 pnpm type-check
@@ -108,17 +105,19 @@ pnpm lint
 pnpm format
 ```
 
-Deployment is automatic via Cloudflare Pages CI/CD:
-- `dev` branch → staging
-- `main` branch → production
+Deployment is automatic via GitHub Actions (`.github/workflows/deploy.yml`), which builds, applies D1 migrations and deploys:
+- `dev` branch → preview
+- `release` branch → live
+
+Work on a feature branch, open a PR into `dev`, and release by merging `dev` into `release`.
 
 ---
 
 ## Testing
 
 ```bash
-pnpm test          # Unit tests (Vitest)
-pnpm test:watch    # Watch mode
+pnpm test --run    # Unit and route tests (Vitest)
+pnpm test          # Watch mode
 ```
 
 ---
@@ -128,11 +127,9 @@ pnpm test:watch    # Watch mode
 ```
 src/
 ├── app/
-│   ├── (public)/     # Public pages
-│   ├── (auth)/       # Login page
-│   ├── (admin)/      # Admin dashboard
-│   ├── profile/      # User profile
-│   └── api/          # Edge API routes
+│   ├── (main)/       # Site pages, member pages, admin dashboard
+│   ├── (standalone)/ # Maintenance page
+│   └── api/          # Route handlers
 ├── components/       # UI, layout, sections
 ├── db/               # Drizzle client + schema
 └── lib/              # Auth, R2, utilities
@@ -147,9 +144,8 @@ docs/                 # Architecture documentation
 - Use TypeScript strictly — no `any` types
 - Follow kebab-case for files, PascalCase for components
 - Use conventional commits: `feat:`, `fix:`, `docs:`, `refactor:`
-- All API routes require `export const runtime = 'edge'`
 - Use `pnpm` — never npm or yarn
-- Run `pnpm lint` and `pnpm type-check` before committing
+- Run `pnpm type-check`, `pnpm lint` and `pnpm test --run` before opening a PR
 
 ---
 
@@ -159,5 +155,6 @@ docs/                 # Architecture documentation
 - [Next.js Docs](https://nextjs.org/docs)
 - [Cloudflare D1 Docs](https://developers.cloudflare.com/d1/)
 - [Drizzle ORM Docs](https://orm.drizzle.team)
-- [NextAuth.js v5 Docs](https://authjs.dev)
+- [Auth.js Docs](https://authjs.dev)
+- [OpenNext for Cloudflare](https://opennext.js.org/cloudflare)
 - [shadcn/ui](https://ui.shadcn.com)

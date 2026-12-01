@@ -23,5 +23,5 @@ vi.mock('next/router', () => ({
 
 // Mock Next.js Image component
 vi.mock('next/image', () => ({
-  default: (props: any) => props.src,
+  default: (props: { src: string }) => props.src,
 }))

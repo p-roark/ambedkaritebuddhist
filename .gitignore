@@ -51,6 +51,9 @@ yarn-error.log*
 # Optional npm cache directory
 .npm
 
+# TypeScript incremental build info
+*.tsbuildinfo
+
 # Optional eslint cache
 .eslintcache
 
@@ -71,7 +74,6 @@ dist/
 /generated/prisma
 prisma/dev.db
 dev.db
--e 
 # Cloudflare / wrangler
 .dev.vars
 .wrangler/

@@ -111,7 +111,7 @@ function AcceptInviteFlow() {
               </div>
               <h2 className="text-lg font-bold text-text-dark">Accounts linked!</h2>
               <p className="text-sm text-text-medium">
-                Your account is now linked to <strong>{invite?.ownerName ?? 'your family member'}</strong>'s family profile.
+                Your account is now linked to <strong>{invite?.ownerName ?? 'your family member'}</strong>&apos;s family profile.
                 You can view your shared family on your profile page.
               </p>
               <button

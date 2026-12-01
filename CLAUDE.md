@@ -2,23 +2,44 @@
 
 ## Project Overview
 
-This is a **nonprofit community website** for Ambedkarite Buddhists in Canada. The platform serves the community by providing event management, student support resources, donation/fundraising capabilities, membership management, and promoting the teachings of Dr. B.R. Ambedkar and Buddhism.
+Website of the **Ambedkarite Buddhist Community of Canada (ABCC)**, a registered non-profit in Ontario. It provides invite-only membership, events, donations (Interac e-Transfer), a contact system, resources, and an admin dashboard, and promotes the teachings of Dr. B.R. Ambedkar and Buddhism.
 
 **Mission:** Build an inclusive digital home for Ambedkarite Buddhists in Canada that supports newcomers, celebrates community, and maintains transparency in nonprofit operations.
+
+- **Live:** www.ambedkaritebuddhist.org (branch `release`)
+- **Preview:** ambedkaritebuddhist-preview.workers.dev (branch `dev`, the default branch)
+- **Full technical reference:** [docs/architecture.md](docs/architecture.md) — read it before making changes.
 
 ---
 
 ## Tech Stack
 
-- **Framework:** Next.js 14+ (App Router)
-- **Language:** TypeScript
-- **Styling:** Tailwind CSS + shadcn/ui components
-- **Database:** PostgreSQL (via Supabase or Neon)
-- **ORM:** Prisma
-- **Authentication:** NextAuth.js
-- **Payments:** Stripe
-- **Hosting:** Vercel
-- **Package Manager:** pnpm
+- **Framework:** Next.js 16 (App Router), TypeScript (strict)
+- **Hosting:** Cloudflare Workers (free plan) via OpenNext (`@opennextjs/cloudflare`)
+- **Database:** Cloudflare D1 (SQLite) with Drizzle ORM — schema in `src/db/schema.ts`, SQL migrations in `migrations/`
+- **Storage:** Cloudflare R2 (event and cover images)
+- **Auth:** Auth.js / NextAuth v5 (JWT) — Google sign-in, plus an optional email sign-in link
+- **Email:** Gmail API through a Google Workspace service account
+- **Styling:** Tailwind CSS
+- **Tests / lint:** Vitest, ESLint 9 flat config (`eslint.config.mjs`)
+- **Package manager:** pnpm only
+
+Not used: Vercel, Cloudflare Pages, PostgreSQL, Prisma (the `prisma/` folder is legacy), Stripe, Cloudinary.
+
+---
+
+## Workflow
+
+1. Branch from `dev` (`feat/…`, `fix/…`, `chore/…`, `docs/…`).
+2. Run `pnpm type-check`, `pnpm lint` and `pnpm test --run`; all must pass (lint warnings are tolerated for now).
+3. Open a PR into `dev`. Merging deploys the preview site.
+4. Releasing is a PR merging `dev` into `release`, which deploys the live site.
+
+Pushes to `dev` / `release` build, **apply D1 migrations automatically**, and deploy (`.github/workflows/deploy.yml`). Migrations must stay compatible with the code already running (add, don't drop or rename in the same release).
+
+**Content decisions:** form wording, consent text and governance content are decided by Sumit Karmarkar. Ask before changing them.
+
+New behaviour that isn't ready for everyone goes behind a **feature switch** (Dashboard → Features, `src/lib/feature-flags.ts`), off by default.
 
 ---
 
@@ -61,23 +82,18 @@ const colors = {
 ## Project Structure
 
 ```
-ambedkaritebuddhist/
-├── docs/                    # Documentation
-│   └── architecture.md      # Tech stack & architecture reference
-├── src/
-│   ├── app/                 # Next.js app directory
-│   │   ├── (public)/        # Public routes
-│   │   ├── (admin)/         # Admin dashboard
-│   │   └── api/             # API routes
-│   ├── components/          # React components
-│   │   ├── ui/              # shadcn/ui components
-│   │   ├── features/        # Feature-specific components
-│   │   └── layout/          # Layout components
-│   ├── lib/                 # Utilities and helpers
-│   ├── styles/              # Global styles
-│   └── types/               # TypeScript types
-├── prisma/                  # Database schema
-└── public/                  # Static assets
+src/
+├── app/
+│   ├── (main)/        # Site pages: home, about, events, join, profile, dashboard, …
+│   ├── (standalone)/  # Pages without site chrome (maintenance)
+│   └── api/           # Route handlers (route.test.ts beside each)
+├── components/        # admin/, auth/, layout/, providers/, sections/, ui/
+├── db/                # getDb() and Drizzle schema
+├── lib/               # Shared and server logic (+ *.test.ts)
+├── test/              # Vitest setup and SQLite D1 stand-in
+└── middleware.ts      # Maintenance / under-construction routing
+migrations/            # D1 SQL migrations
+docs/                  # architecture.md and design notes
 ```
 
 ---
@@ -135,104 +151,6 @@ Example: `feat: add event registration form`
 
 ---
 
-## Key Features to Implement
-
-### 1. Events System
-- Event listing (upcoming and past)
-- Event registration forms with validation
-- Admin CRUD for events
-- Image galleries per event
-- YouTube video embeds
-
-### 2. Donations & Goals
-- Goal-based fundraising campaigns
-- Real-time progress tracking
-- Stripe integration for payments
-- Donation receipts via email
-- Transparent financial reporting
-
-### 3. Membership Management
-- Tiers: Student, Individual, Family, Lifetime
-- Online registration and payment
-- Renewal reminders (automated emails)
-- Member dashboard
-- Admin tracking and export
-
-### 4. Student Support
-- Resource pages (moving to Canada, career support)
-- Mentor registration system
-- Resource categorization and search
-- Downloadable guides
-
-### 5. Media Gallery
-- Image upload with Cloudinary
-- YouTube video embeds
-- Gallery grid with lightbox
-- Filterable by event/category
-
-### 6. Admin Dashboard
-- Content management for all sections
-- User and membership management
-- Financial reports and analytics
-- Event management interface
-
----
-
-## Build & Deployment
-
-### Development
-```bash
-# Install dependencies
-pnpm install
-
-# Run development server
-pnpm dev
-
-# Build for production
-pnpm build
-
-# Run linting
-pnpm lint
-
-# Run type checking
-pnpm type-check
-
-# Run tests
-pnpm test
-```
-
-### Environment Variables
-Required environment variables:
-```env
-# Database
-DATABASE_URL=
-
-# NextAuth
-NEXTAUTH_URL=
-NEXTAUTH_SECRET=
-
-# Stripe
-STRIPE_PUBLIC_KEY=
-STRIPE_SECRET_KEY=
-STRIPE_WEBHOOK_SECRET=
-
-# Cloudinary
-CLOUDINARY_CLOUD_NAME=
-CLOUDINARY_API_KEY=
-CLOUDINARY_API_SECRET=
-
-# Email
-EMAIL_SERVER=
-EMAIL_FROM=
-```
-
-### Deployment
-- **Hosting:** Vercel (automatic deployments from main branch)
-- **Database:** Managed PostgreSQL (Supabase/Neon)
-- **CDN:** Vercel Edge Network + Cloudinary for images
-
----
-
 ## Important Considerations
 
 ### Cultural Sensitivity
@@ -251,12 +169,13 @@ EMAIL_FROM=
 ### Security
 - Never commit secrets or API keys
 - Validate all user inputs (client and server side)
-- Use Prisma to prevent SQL injection
+- Use Drizzle query builders (or bound parameters) — never build SQL from strings
 - Implement rate limiting on forms
-- Secure admin routes with NextAuth.js
+- Guard every admin route with `requireAdmin()` (`src/lib/admin-auth.ts`)
 
 ### Performance
-- Optimize images (use Next.js Image component)
+- Optimize images (Next.js `Image` where practical)
+- Stay within Cloudflare free-plan limits (~50 subrequests and ~50 D1 queries per request; batch bulk work)
 - Lazy load components and images
 - Implement proper caching strategies
 - Monitor Core Web Vitals
@@ -264,44 +183,31 @@ EMAIL_FROM=
 
 ---
 
-## Testing Strategy
+## Testing
 
-### Unit Tests
-- Test utility functions
-- Test form validation logic
-- Test data transformation functions
-
-### Integration Tests
-- Test API routes
-- Test database operations
-- Test authentication flows
-
-### E2E Tests
-- Test critical user journeys (donation flow, registration)
-- Test admin workflows
-- Test across different devices/browsers
+- Unit-test validation and other logic in `src/lib/` (`*.test.ts` beside the file).
+- Route handlers have `route.test.ts` files that run against an in-memory SQLite stand-in for D1 (`src/test/sqlite-db.ts`).
+- Add tests for anything touching registration, members, email sending or money.
 
 ---
 
 ## Documentation Standards
 
-- Keep [docs/architecture.md](docs/architecture.md) updated as the tech stack evolves
-- Document all API endpoints
+- Keep [docs/architecture.md](docs/architecture.md) current when the stack, routes, bindings or workflows change
 - Add JSDoc comments to complex functions
-- Maintain a CHANGELOG.md for version tracking
-- Create user guides for admin features
+- Write admin-facing text in plain language; admins are community volunteers
 
 ---
 
 ## When Working on This Project
 
-1. **Always reference** [docs/architecture.md](docs/architecture.md) for tech stack and architecture details
+1. **Read** [docs/architecture.md](docs/architecture.md) first
 2. **Prioritize accessibility** - it's not optional
 3. **Mobile-first approach** - design and test on mobile first
-4. **Ask for clarification** if cultural or community-specific aspects are unclear
-5. **Write tests** for critical features (payments, registrations)
+4. **Ask for clarification** if cultural, community or governance aspects are unclear
+5. **Write tests** for critical features (registration, emails, donations)
 6. **Document as you go** - don't defer documentation
-7. **Consider nonprofit constraints** - prefer free/low-cost solutions
+7. **Consider nonprofit constraints** - stay on free/low-cost services and within free-plan limits
 8. **Think long-term** - code will be maintained by community volunteers
 
 ---
@@ -309,38 +215,22 @@ EMAIL_FROM=
 ## Useful Commands
 
 ```bash
-# Database
-pnpm prisma:migrate     # Run migrations
-pnpm prisma:studio      # Open Prisma Studio
-pnpm prisma:generate    # Generate Prisma client
+pnpm install
+pnpm dev                     # Next.js dev server with emulated Cloudflare bindings
+pnpm pages:dev               # Build and run in the local Workers runtime (OpenNext preview)
+pnpm workers:build           # Production build (what CI runs)
 
-# Development
-pnpm dev                # Start dev server
-pnpm build              # Build for production
-pnpm start              # Start production server
+pnpm type-check              # TypeScript
+pnpm lint                    # ESLint (lint:fix to auto-fix)
+pnpm format                  # Prettier
+pnpm test                    # Vitest, watch mode; `pnpm test --run` for one run
 
-# Code Quality
-pnpm lint               # Run ESLint
-pnpm lint:fix           # Fix ESLint issues
-pnpm format             # Format with Prettier
-pnpm type-check         # TypeScript type checking
-
-# Testing
-pnpm test               # Run all tests
-pnpm test:watch         # Run tests in watch mode
-pnpm test:coverage      # Generate coverage report
+pnpm db:migrate:local        # Apply migrations to local D1
+pnpm db:generate             # Draft a migration from schema changes
+pnpm db:studio               # Drizzle Studio
 ```
 
----
-
-## Resources
-
-- **Architecture:** [docs/architecture.md](docs/architecture.md)
-- **Next.js Docs:** https://nextjs.org/docs
-- **Tailwind CSS:** https://tailwindcss.com/docs
-- **shadcn/ui:** https://ui.shadcn.com
-- **Prisma:** https://www.prisma.io/docs
-- **Stripe:** https://stripe.com/docs
+Remote migrations (`db:migrate:remote-dev`, `db:migrate:remote-prod`) normally run in CI.
 
 ---
 
