@@ -32,6 +32,9 @@ export const users = sqliteTable('User', {
   ageConfirmedAt:          text('ageConfirmedAt'),          // ISO date the member confirmed they are 18 or older
   boardInterest:           integer('boardInterest', { mode: 'boolean' }).notNull().default(false),
   addressVerifiedAt:       text('addressVerifiedAt'),       // ISO date the address was confirmed by the address search; null = not verified
+  approvedVoter:           integer('approvedVoter', { mode: 'boolean' }).notNull().default(false), // on the approved voters' list (may nominate)
+  approvedVoterAt:         text('approvedVoterAt'),
+  approvedVoterBy:         text('approvedVoterBy'),         // admin email
   createdAt:    text('createdAt').notNull().default(sql`(datetime('now'))`),
   updatedAt:    text('updatedAt').notNull().default(sql`(datetime('now'))`),
 });
@@ -362,3 +365,79 @@ export type DonationObjective = typeof donationObjectives.$inferSelect;
 export type NewDonationObjective = typeof donationObjectives.$inferInsert;
 export type Donation = typeof donations.$inferSelect;
 export type NewDonation = typeof donations.$inferInsert;
+
+// ─── Elections (Dashboard → Elections, /elections, /elections/review) ────────
+
+export const elections = sqliteTable('Election', {
+  id:                    text('id').primaryKey(),
+  title:                 text('title').notNull(),
+  intro:                 text('intro').notNull().default(''),
+  thankYouMessage:       text('thankYouMessage').notNull().default(''),
+  opensAt:               text('opensAt').notNull(),   // UTC ISO
+  closesAt:              text('closesAt').notNull(),  // UTC ISO
+  status:                text('status').notNull().default('draft'), // draft | active | archived
+  candidatesPublishedAt: text('candidatesPublishedAt'),
+  candidatesPublishedBy: text('candidatesPublishedBy'),
+  createdBy:             text('createdBy').notNull(),
+  createdAt:             text('createdAt').notNull(),
+  updatedAt:             text('updatedAt').notNull(),
+});
+
+export const electionPosts = sqliteTable('ElectionPost', {
+  id:           text('id').primaryKey(),
+  electionId:   text('electionId').notNull().references(() => elections.id, { onDelete: 'cascade' }),
+  title:        text('title').notNull(),
+  description:  text('description').notNull().default(''),
+  seats:        integer('seats').notNull().default(1),
+  displayOrder: integer('displayOrder').notNull().default(0),
+  createdAt:    text('createdAt').notNull(),
+  updatedAt:    text('updatedAt').notNull(),
+});
+
+export const electionCommissioners = sqliteTable('ElectionCommissioner', {
+  userId:  text('userId').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  addedBy: text('addedBy').notNull(),
+  addedAt: text('addedAt').notNull(),
+});
+
+export const nominations = sqliteTable('Nomination', {
+  id:                  text('id').primaryKey(),
+  electionId:          text('electionId').notNull().references(() => elections.id),
+  postId:              text('postId').notNull().references(() => electionPosts.id),
+  userId:              text('userId').notNull(),
+  fullName:            text('fullName').notNull(),
+  email:               text('email').notNull(),
+  ballotName:          text('ballotName').notNull(),
+  phone:               text('phone').notNull(),
+  city:                text('city').notNull(),
+  about:               text('about').notNull(),
+  goals:               text('goals').notNull(),
+  photoKey:            text('photoKey').notNull(),
+  photoContentType:    text('photoContentType').notNull(),
+  declarationsVersion: text('declarationsVersion').notNull(),
+  status:              text('status').notNull().default('submitted'), // submitted | eligible | not_eligible | withdrawn
+  commissionerNote:    text('commissionerNote'),
+  statusUpdatedBy:     text('statusUpdatedBy'),
+  statusUpdatedAt:     text('statusUpdatedAt'),
+  submittedAt:         text('submittedAt').notNull(),
+  submittedAtToronto:  text('submittedAtToronto').notNull(),
+  createdAt:           text('createdAt').notNull(),
+  updatedAt:           text('updatedAt').notNull(),
+}, (t) => ({
+  electionUser: uniqueIndex('Nomination_election_user_unique').on(t.electionId, t.userId),
+  electionStatus: index('Nomination_election_status_idx').on(t.electionId, t.status),
+}));
+
+/** Append-only (database triggers refuse updates and deletes). */
+export const electionLog = sqliteTable('ElectionLog', {
+  id:           text('id').primaryKey(),
+  electionId:   text('electionId'),
+  nominationId: text('nominationId'),
+  action:       text('action').notNull(),
+  actorEmail:   text('actorEmail').notNull(),
+  actorRole:    text('actorRole').notNull(), // candidate | commissioner | admin
+  details:      text('details').notNull().default('{}'),
+  ip:           text('ip'),
+  userAgent:    text('userAgent'),
+  createdAt:    text('createdAt').notNull(),
+});

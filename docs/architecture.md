@@ -1,6 +1,6 @@
 # Architecture & Technical Reference
 
-> **For AI agents and developers:** how the website is built, deployed and connected. Read this before making changes. Last reviewed December 2026 (migrations up to `0033`).
+> **For AI agents and developers:** how the website is built, deployed and connected. Read this before making changes. Last reviewed December 2026 (migrations up to `0034`).
 
 ---
 
@@ -15,13 +15,14 @@
 7. [Members and registration](#members-and-registration)
 8. [Address search](#address-search)
 9. [Emailing members](#emailing-members)
-10. [API Routes](#api-routes)
-11. [Storage](#storage)
-12. [Environment Variables & Secrets](#environment-variables--secrets)
-13. [Local Development](#local-development)
-14. [Key Utilities & Patterns](#key-utilities--patterns)
-15. [Database Schema Quick Reference](#database-schema-quick-reference)
-16. [Common Gotchas](#common-gotchas)
+10. [Board election nominations](#board-election-nominations)
+11. [API Routes](#api-routes)
+12. [Storage](#storage)
+13. [Environment Variables & Secrets](#environment-variables--secrets)
+14. [Local Development](#local-development)
+15. [Key Utilities & Patterns](#key-utilities--patterns)
+16. [Database Schema Quick Reference](#database-schema-quick-reference)
+17. [Common Gotchas](#common-gotchas)
 
 ---
 
@@ -128,7 +129,7 @@ src/
 ├── test/                    # Vitest setup and SQLite D1 stand-in
 ├── middleware.ts            # Maintenance / under-construction routing
 └── env.d.ts                 # Cloudflare binding types
-migrations/                  # D1 SQL migrations (0001…0033)
+migrations/                  # D1 SQL migrations (0001…0034)
 docs/                        # This file and design notes
 ```
 
@@ -220,11 +221,11 @@ New Canadian area codes go in `CANADIAN_AREA_CODES` in `src/lib/registration-con
 
 ### Feature switches
 
-Dashboard → Features stores switches in D1 (`src/lib/feature-flags.ts`, `feature-flags-server.ts`); they apply immediately. Defaults: event registration **off**, family members **off**, new member registration on, donations on, photo uploads on, address search on, email sign-in link **off**, delete deactivated members **off**.
+Dashboard → Features stores switches in D1 (`src/lib/feature-flags.ts`, `feature-flags-server.ts`); they apply immediately. Defaults: event registration **off**, family members **off**, new member registration on, donations on, photo uploads on, address search on, email sign-in link **off**, delete deactivated members **off**, board election nominations **off**.
 
 ### Email senders
 
-Settings → Email holds the organization email plus an optional sender per purpose (registrations, contact messages, member announcements, sign-in links, donations, events, family invites). A blank purpose falls back to the organization email. Senders must be real Workspace mailboxes, not groups or aliases. The Donations address is also the e-Transfer address shown on the donate forms.
+Settings → Email holds the organization email plus an optional sender per purpose (registrations, contact messages, member announcements, sign-in links, donations, events, elections, family invites). A blank purpose falls back to the organization email. Senders must be real Workspace mailboxes, not groups or aliases. The Donations address is also the e-Transfer address shown on the donate forms.
 
 ---
 
@@ -242,6 +243,31 @@ Sending (`src/lib/member-emails-server.ts`) copies the recipients into `MemberEm
 
 ---
 
+## Board election nominations
+
+Behind the **Board election nominations** feature switch (off by default). Wording of the form and declarations comes from the Election Commissioners (`src/lib/elections.ts`); bump `DECLARATIONS_VERSION` if declarations change.
+
+**Who does what**
+
+| Who | Where | Can |
+|---|---|---|
+| Admins | Dashboard → Elections (`src/components/admin/elections-panel.tsx`) | Create the election (title, page text, thank-you message, open/close times in Toronto time, status), add positions, choose Commissioners, keep the approved voters' list. Admins do **not** see candidate details. |
+| Approved voters | `/elections` | Submit one nomination per election, read-only afterwards. |
+| Election Commissioners | `/elections/review` | See every nomination (incl. phone), set status (Submitted, Eligible, Not eligible, Withdrawn) and a private note, export CSV, download photos as a ZIP, publish candidates. Commissioners are named members in `ElectionCommissioner`; being an admin is not enough. |
+| Signed-in members | `/elections/candidates` | After publishing: ballot name, city, profile and photo of **Eligible** candidates only. |
+
+**Rules enforced on the server** (`src/app/api/elections/nominations/route.ts`): signed in and registered, active, `User.approvedVoter`, inside the election's open/close window (close time is the end of the minute, e.g. 23:59:59), one nomination per member (`Nomination_election_user_unique`), all fields and five declarations valid, photo JPG/PNG by its bytes and ≤ 5 MB. Form rules are shared with the browser (`validateNomination`, `checkPhotoFile`).
+
+**Storage and privacy.** Photos go to R2 under `nominations/<electionId>/<nominationId>.jpg|png` and are served only by `/api/elections/nominations/[id]/photo` (candidate, Commissioners, or any registered member once published and Eligible). `/api/events/image` refuses `nominations/` keys. Phone numbers and notes are only in Commissioners' routes.
+
+**Log.** `ElectionLog` records submissions (with a full snapshot, IP and browser), status/note changes, exports, publishing, election and position changes, Commissioner changes and voter approvals. Triggers make it append-only.
+
+**Emails** (`src/lib/emails/nomination.ts`) come from the **Elections** sender (Settings → Email; when blank, the organization email, like every other purpose): a copy to the candidate, and a notice to that same address for the Commissioners. Migration 0034 also adds the "Nominations are open" template to Email Members.
+
+**Times.** Stored as UTC ISO; shown and edited in Toronto time (`src/lib/toronto-time.ts`). `Nomination.submittedAtToronto` keeps the readable Toronto timestamp.
+
+---
+
 ## API Routes
 
 Route handlers live in `src/app/api/**/route.ts`. All use `dynamic = 'force-dynamic'`. Admin routes call `requireAdmin()` first.
@@ -252,7 +278,8 @@ Route handlers live in `src/app/api/**/route.ts`. All use `dynamic = 'force-dyna
 | Members | `/api/registration`, `/api/registration/validate`, `/api/profile`, `/api/profile/family`, `/api/profile/family/accept-invite`, `/api/me/status`, `/api/address-search` |
 | Public | `/api/events`, `/api/events/image`, `/api/events/drive-images`, `/api/contact/messages`, `/api/donations`, `/api/donation-email`, `/api/features` |
 | Events | `/api/events/[id]/register` |
-| Admin | `/api/admin/members` (+ `[id]`, `export`), `/api/admin/referral-codes`, `/api/admin/messages`, `/api/admin/events` (+ `[id]`, `[id]/images`), `/api/admin/cover-images` (+ `[key]`), `/api/admin/donations` (+ `objectives`, `objectives/[id]`), `/api/admin/features`, `/api/admin/email-senders`, `/api/admin/email-test`, `/api/admin/email-templates` (+ `[id]`), `/api/admin/member-emails` (+ `[id]`, `[id]/send`, `[id]/retry`, `test`) |
+| Elections | `/api/elections`, `/api/elections/nominations`, `/api/elections/nominations/[id]/photo`, `/api/elections/candidates`; Commissioners: `/api/elections/review` (+ `nominations/[id]`, `nominations/[id]/log`, `export`, `photos`, `publish`) |
+| Admin | `/api/admin/elections` (+ `[id]`, `[id]/posts`, `[id]/posts/[postId]`), `/api/admin/election-commissioners`, `/api/admin/voters`, `/api/admin/members` (+ `[id]`, `export`), `/api/admin/referral-codes`, `/api/admin/messages`, `/api/admin/events` (+ `[id]`, `[id]/images`), `/api/admin/cover-images` (+ `[key]`), `/api/admin/donations` (+ `objectives`, `objectives/[id]`), `/api/admin/features`, `/api/admin/email-senders`, `/api/admin/email-test`, `/api/admin/email-templates` (+ `[id]`), `/api/admin/member-emails` (+ `[id]`, `[id]/send`, `[id]/retry`, `test`) |
 
 Tests sit next to the route (`route.test.ts`) and run against the SQLite stand-in.
 
