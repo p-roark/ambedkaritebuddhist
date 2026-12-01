@@ -158,7 +158,7 @@ export function NominationForm({ electionId, posts, fullName, email, onSubmitted
             <ul className="mt-2 list-disc pl-5 space-y-1">
               {errorList.map((f) => (
                 <li key={f}>
-                  <a href={`#nom-${f === 'declarations' ? 'declarations-legend' : f}`} className="underline">
+                  <a href={`#nom-${f === 'declarations' ? 'section-declarations' : f}`} className="underline">
                     {errors[f]}
                   </a>
                 </li>
@@ -326,14 +326,15 @@ export function NominationForm({ electionId, posts, fullName, email, onSubmitted
       </section>
 
       {/* Section 3 */}
-      <section aria-labelledby="nom-section-declarations">
-        <fieldset aria-describedby={describedBy('declarations')} className={`rounded-2xl border p-4 sm:p-5 bg-background-light ${errors.declarations ? 'border-red-500' : 'border-slate-200'}`}>
-          <legend id="nom-declarations-legend" tabIndex={-1} className="scroll-mt-28 px-1">
-            <span id="nom-section-declarations" className="text-lg font-bold text-text-dark">
-              3. Declarations
-            </span>
+      <section aria-labelledby="nom-section-declarations" className="space-y-4">
+        <h2 id="nom-section-declarations" tabIndex={-1} className="scroll-mt-28 text-lg font-bold text-text-dark focus:outline-none">
+          3. Declarations
+        </h2>
+        {/* The heading sits above the box (like sections 1 and 2), so the shaded box holds only the checkboxes */}
+        <fieldset aria-describedby={describedBy('declarations')} className={`m-0 min-w-0 rounded-2xl border p-4 sm:p-5 bg-background-light ${errors.declarations ? 'border-red-500' : 'border-slate-200'}`}>
+          <legend id="nom-declarations-legend" tabIndex={-1} className="sr-only">
+            Declarations
           </legend>
-          <p className="mb-3 text-sm text-text-medium">Tick each one to confirm.</p>
           <div className="space-y-3">
             {DECLARATIONS.map((d) => (
               <div key={d.id} className="flex items-start gap-3">
