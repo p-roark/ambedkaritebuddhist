@@ -215,12 +215,24 @@ describe('submitting', () => {
     expect(JSON.parse(log[0].details).snapshot.declarations).toHaveLength(5);
 
     await settleBackground();
+    // No Elections address set: the Commissioners' copy goes to the organization email
+    const orgEmail = (state.sqlite.prepare('SELECT email FROM "OrganizationSettings" WHERE id = ?').get('main') as { email?: string } | undefined)?.email ?? 'info@ambedkaritebuddhist.ca';
     const recipients = sendEmailMock.mock.calls.map(([purpose, m]) => [purpose, m.to]);
-    expect(recipients).toEqual(expect.arrayContaining([['elections', 'voter@example.org'], ['elections', 'elections@ambedkaritebuddhist.org']]));
+    expect(recipients).toEqual(expect.arrayContaining([['elections', 'voter@example.org'], ['elections', orgEmail]]));
 
     // The page then shows it read-only
     const view = await json<{ nomination: { ballotName: string; photoUrl: string } }>(await getElection());
     expect(view.nomination.ballotName).toBe('Savitri Phule');
+  });
+
+  it('sends the Commissioners’ copy to the Elections address once one is set', async () => {
+    seedElection(openWindow());
+    state.sqlite
+      .prepare('INSERT INTO "EmailSender" (purpose, address, updatedBy, updatedAt) VALUES (?, ?, ?, ?)')
+      .run('elections', 'elections@example.org', 'admin@example.com', '2026-11-30');
+    expect((await submitNomination(nominationForm())).status).toBe(201);
+    await settleBackground();
+    expect(sendEmailMock.mock.calls.map(([, m]) => m.to)).toEqual(expect.arrayContaining(['voter@example.org', 'elections@example.org']));
   });
 
   it('accepts PNG photos', async () => {

@@ -93,9 +93,8 @@ BEGIN SELECT RAISE(ABORT, 'ElectionLog is append-only'); END;
 CREATE TRIGGER "ElectionLog_no_delete" BEFORE DELETE ON "ElectionLog"
 BEGIN SELECT RAISE(ABORT, 'ElectionLog is append-only'); END;
 
--- Commissioners' address: nomination copies go here, and candidate copies come from it.
-INSERT OR IGNORE INTO "EmailSender" ("purpose", "address", "updatedBy", "updatedAt")
-VALUES ('elections', 'elections@ambedkaritebuddhist.org', 'migration 0034', '2026-12-01T00:00:00.000Z');
+-- No Elections sender is set here: nomination emails use the organization
+-- email until an admin sets one in Settings → Email → Elections.
 
 -- Starter announcement for Dashboard → Email Members
 INSERT OR IGNORE INTO "EmailTemplate" ("id", "name", "subject", "body", "updatedBy", "createdAt", "updatedAt") VALUES

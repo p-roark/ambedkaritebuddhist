@@ -262,7 +262,7 @@ Behind the **Board election nominations** feature switch (off by default). Wordi
 
 **Log.** `ElectionLog` records submissions (with a full snapshot, IP and browser), status/note changes, exports, publishing, election and position changes, Commissioner changes and voter approvals. Triggers make it append-only.
 
-**Emails** (`src/lib/emails/nomination.ts`) come from the **Elections** sender (Settings → Email; default `elections@ambedkaritebuddhist.org`, set by migration 0034): a copy to the candidate, and a notice to the same Elections address for the Commissioners. Migration 0034 also adds the "Nominations are open" template to Email Members.
+**Emails** (`src/lib/emails/nomination.ts`) come from the **Elections** sender (Settings → Email; when blank, the organization email, like every other purpose): a copy to the candidate, and a notice to that same address for the Commissioners. Migration 0034 also adds the "Nominations are open" template to Email Members.
 
 **Times.** Stored as UTC ISO; shown and edited in Toronto time (`src/lib/toronto-time.ts`). `Nomination.submittedAtToronto` keeps the readable Toronto timestamp.
 
