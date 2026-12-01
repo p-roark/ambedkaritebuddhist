@@ -539,7 +539,7 @@ function NominationDetail({ nomination, onChanged, onClose }: { nomination: Revi
             ['Phone', nomination.phone],
             ['City or area', nomination.city],
             ['Submitted', nomination.submittedAtToronto],
-            ['Declarations', `All 5 confirmed (${nomination.declarationsVersion})`],
+            ['Declarations', `All confirmed (${nomination.declarationsVersion})`],
             ['Status', NOMINATION_STATUSES[nomination.status]],
           ].map(([k, v]) => (
             <div key={k}>

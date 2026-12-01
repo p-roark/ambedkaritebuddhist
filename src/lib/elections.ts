@@ -6,17 +6,16 @@
 
 import { checkCanadianPhone, isValidCity } from '@/lib/registration';
 
-export const DECLARATIONS_VERSION = 'declarations-2026-12-01';
+export const DECLARATIONS_VERSION = 'declarations-2026-12-01b';
 
 export const DECLARATIONS = [
   { id: 'age_member', text: 'I am 18 or older and a registered ABCC member.' },
-  { id: 'not_bankrupt_not_paid', text: 'I am not bankrupt, and I am not a paid employee or contractor of ABCC.' },
-  { id: 'willing_to_serve', text: 'I am willing to serve a 2-year volunteer term, with about 6 Board meetings a year.' },
+  { id: 'willing_to_serve', text: 'I am willing to serve a 2-year volunteer term, with about 4 Board meetings a year.' },
   {
     id: 'will_sign_consents',
     text: 'If elected, I will sign a written consent to act as a director, the Code of Conduct, and a conflict of interest declaration.',
   },
-  { id: 'share_profile', text: 'I agree that my name, photo and profile will be shared with members.' },
+  { id: 'share_profile', text: 'I agree that my name, photo and profile can be shared with members.' },
 ] as const;
 
 export type DeclarationId = (typeof DECLARATIONS)[number]['id'];
@@ -153,13 +152,13 @@ export function getElectionWindow(election: { opensAt: string; closesAt: string 
 
 /** Default wording for a new election (Sumit's text for the 2026 Board election). */
 export const DEFAULT_ELECTION = {
-  title: 'ABCC Board Election: Nominations',
+  title: 'ABCC Board Election 2026',
   intro:
     'Nominate yourself for one of 5 director seats, each for a 2-year term. Nominations close at 11:59 pm on Sunday, December 6. Know someone who would do a great job? Encourage them to nominate themselves.',
   thankYouMessage: 'Thank you. The Election Commissioners will confirm your eligibility by December 9.',
   opensAtLocal: '2026-12-01T00:00',
   closesAtLocal: '2026-12-06T23:59',
-  post: { title: 'Director', seats: 5, description: '2-year term' },
+  post: { title: 'Board member', seats: 5, description: '2-year term' },
 } as const;
 
 /** Photo file name for exports: "Jane-Doe-1a2b3c4d.jpg". */
