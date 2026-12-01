@@ -6,16 +6,17 @@
 
 import { checkCanadianPhone, isValidCity } from '@/lib/registration';
 
-export const DECLARATIONS_VERSION = 'declarations-2026-12-01b';
+export const DECLARATIONS_VERSION = 'declarations-2026-12-01c';
 
 export const DECLARATIONS = [
   { id: 'age_member', text: 'I am 18 or older and a registered ABCC member.' },
-  { id: 'willing_to_serve', text: 'I am willing to serve a 2-year volunteer term, with about 4 Board meetings a year.' },
+  { id: 'not_bankrupt_no_paid_work', text: 'I am not bankrupt and I will not take paid work from ABCC while serving on the board.' },
+  { id: 'will_serve', text: 'I will serve a two-year volunteer term and attend regular Board meetings.' },
   {
     id: 'will_sign_consents',
-    text: 'If elected, I will sign a written consent to act as a director, the Code of Conduct, and a conflict of interest declaration.',
+    text: 'If elected, I will sign a director’s consent, the Code of Conduct and a conflict of interest declaration.',
   },
-  { id: 'share_profile', text: 'I agree that my name, photo and profile can be shared with members.' },
+  { id: 'share_profile', text: 'My name, photo and profile may be shared with members.' },
 ] as const;
 
 export type DeclarationId = (typeof DECLARATIONS)[number]['id'];
