@@ -5,6 +5,7 @@ import { useSession, signOut } from 'next-auth/react'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { DonateModal } from './donate-modal'
+import { PriorityNav, type NavItem } from './priority-nav'
 import { fetchOrgSettings } from '@/lib/org-settings-client'
 import { useFeature } from '@/lib/use-feature'
 
@@ -66,11 +67,22 @@ export function Navigation() {
     { href: '/contact', label: 'Contact' },
   ]
 
+  const desktopItems: NavItem[] = [
+    ...NAV_LINKS,
+    ...(sessionState
+      ? [
+          ...(electionsEnabled ? [{ href: '/elections', label: 'Elections' }] : []),
+          { href: '/profile', label: 'Profile' },
+          ...(isAdmin ? [{ href: '/dashboard', label: 'Dashboard' }] : []),
+        ]
+      : []),
+  ]
+
   return (
   <>
     <nav className="fixed top-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-sm shadow-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between items-center h-20">
+        <div className="flex justify-between items-center h-20 gap-2">
           {/* Logo */}
           <Link href="/" className="flex-shrink-0 flex items-center gap-2 font-poppins font-bold text-primary-blue">
             <img src="/images/logo.png" alt="ABCC logo" className="w-11 h-11 rounded-none object-contain flex-shrink-0" />
@@ -80,26 +92,13 @@ export function Navigation() {
             </span>
           </Link>
 
-          {/* Desktop nav */}
-          <div className="hidden xl:flex items-center space-x-1">
-            {NAV_LINKS.map((link) => (
-              <Link key={link.href} href={link.href} className={navLinkClass(link.href)}>
-                {link.label}
-              </Link>
-            ))}
-            {sessionState && (
-              <>
-                {electionsEnabled && <Link href="/elections" className={navLinkClass('/elections')}>Elections</Link>}
-                <Link href="/profile" className={navLinkClass('/profile')}>Profile</Link>
-                {isAdmin && (
-                  <Link href="/dashboard" className={navLinkClass('/dashboard')}>Dashboard</Link>
-                )}
-              </>
-            )}
+          {/* Desktop/tablet nav: links that don't fit move into "More" */}
+          <div className="hidden md:flex flex-1 min-w-0 mx-4">
+            <PriorityNav items={desktopItems} isActive={isActive} linkClass={navLinkClass} pathname={pathname} />
           </div>
 
           {/* Desktop actions */}
-          <div className="hidden xl:flex items-center space-x-2">
+          <div className="hidden md:flex flex-shrink-0 items-center space-x-2">
             {donationsEnabled && (
               <button
                 onClick={() => setDonateOpen(true)}
@@ -110,13 +109,10 @@ export function Navigation() {
             )}
             {sessionState && (
               <>
-                {/* Shown only on wide screens so the menu fits at 1280px (Profile is next to it) */}
-                <span className="hidden 2xl:inline text-sm text-gray-700 max-w-[120px] truncate">
-                  {sessionState?.user?.name || sessionState?.user?.email}
-                </span>
                 <button
                   onClick={() => void signOut({ callbackUrl: '/' })}
                   title={`Signed in as ${sessionState?.user?.name || sessionState?.user?.email || ''}`}
+                  aria-label={`Sign out (signed in as ${sessionState?.user?.name || sessionState?.user?.email || 'member'})`}
                   className="px-4 py-2 whitespace-nowrap text-sm font-medium text-white bg-primary-blue hover:bg-primary-blue/90 rounded-md transition-colors"
                 >
                   Sign Out
@@ -134,7 +130,7 @@ export function Navigation() {
           </div>
 
           {/* Mobile: hamburger */}
-          <div className="flex xl:hidden items-center gap-2">
+          <div className="flex md:hidden items-center gap-2">
             <button
               onClick={() => setMobileOpen(!mobileOpen)}
               aria-label="Toggle menu"
@@ -157,7 +153,7 @@ export function Navigation() {
 
       {/* Mobile menu */}
       {mobileOpen && (
-        <div className="xl:hidden border-t border-gray-100 bg-white px-4 py-3 space-y-1 shadow-lg">
+        <div className="md:hidden border-t border-gray-100 bg-white px-4 py-3 space-y-1 shadow-lg">
           {NAV_LINKS.map((link) => (
             <Link key={link.href} href={link.href} className={mobileNavLinkClass(link.href)}>
               {link.label}
