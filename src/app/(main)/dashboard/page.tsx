@@ -10,11 +10,12 @@ import { EmailMembersPanel } from '@/components/admin/member-emails/email-member
 import { MemberDetailsDialog } from '@/components/admin/member-details-dialog';
 import { EmailTestPanel } from '@/components/admin/email-test-panel';
 import { DeleteMemberDialog } from '@/components/admin/delete-member-dialog';
+import { ElectionsPanel } from '@/components/admin/elections-panel';
 import { useFeature } from '@/lib/use-feature';
 
 type Role = 'ADMIN' | 'MEMBER';
 type EventStatus = 'Upcoming' | 'Registration Started' | 'Event Ended';
-const TABS = ['leadership', 'members', 'events', 'cover-images', 'referrals', 'messages', 'email-members', 'settings', 'donations', 'features'] as const;
+const TABS = ['leadership', 'members', 'events', 'cover-images', 'referrals', 'messages', 'email-members', 'elections', 'settings', 'donations', 'features'] as const;
 type Tab = (typeof TABS)[number];
 
 type OrgSettings = {
@@ -404,6 +405,7 @@ export default function DashboardPage() {
         { id: 'referrals', label: 'Referral Codes' },
         { id: 'messages', label: 'Messages', badge: pendingCount },
         { id: 'email-members', label: 'Email Members' },
+        { id: 'elections', label: 'Elections' },
         { id: 'donations', label: `Donations (${donationRecords.length})` },
         { id: 'features', label: 'Features' },
         { id: 'settings', label: 'Settings' },
@@ -1353,6 +1355,8 @@ export default function DashboardPage() {
         {activeTab === 'features' && <FeatureSwitchesPanel />}
 
         {activeTab === 'email-members' && <EmailMembersPanel members={members} adminEmail={session.user.email ?? ''} />}
+
+        {activeTab === 'elections' && <ElectionsPanel onOpenEmailMembers={() => setActiveTab('email-members')} />}
 
         {activeTab === 'referrals' && (
           <div>

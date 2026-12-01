@@ -17,6 +17,7 @@ export function Navigation() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [donateOpen, setDonateOpen] = useState(false)
   const donationsEnabled = useFeature('donations') === true
+  const electionsEnabled = useFeature('elections') === true
 
   useEffect(() => {
     fetchOrgSettings<{ shortName?: string; orgName?: string }>()
@@ -88,6 +89,8 @@ export function Navigation() {
             ))}
             {sessionState && (
               <>
+                {/* Admins reach Elections from the Dashboard; another link here would overflow the header at 1280px */}
+                {electionsEnabled && !isAdmin && <Link href="/elections" className={navLinkClass('/elections')}>Elections</Link>}
                 <Link href="/profile" className={navLinkClass('/profile')}>Profile</Link>
                 {isAdmin && (
                   <Link href="/dashboard" className={navLinkClass('/dashboard')}>Dashboard</Link>
@@ -161,6 +164,7 @@ export function Navigation() {
           ))}
           {sessionState && (
             <>
+              {electionsEnabled && <Link href="/elections" className={mobileNavLinkClass('/elections')}>Elections</Link>}
               <Link href="/profile" className={mobileNavLinkClass('/profile')}>Profile</Link>
               {isAdmin && (
                 <Link href="/dashboard" className={mobileNavLinkClass('/dashboard')}>Dashboard</Link>

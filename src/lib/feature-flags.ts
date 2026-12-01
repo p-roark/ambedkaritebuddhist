@@ -6,7 +6,7 @@
  * applies until an admin changes the switch for the first time.
  */
 
-export const FEATURE_PAGES = ['Home', 'Events', 'Profile', 'Membership', 'Gallery', 'Donations', 'Members'] as const;
+export const FEATURE_PAGES = ['Home', 'Events', 'Profile', 'Membership', 'Gallery', 'Donations', 'Members', 'Elections'] as const;
 export type FeaturePage = (typeof FEATURE_PAGES)[number];
 
 type FeatureDefinition = {
@@ -69,6 +69,13 @@ export const FEATURES = {
     page: 'Members',
     description:
       'Admins can permanently delete a member from Dashboard → Members → Inactive Members. The member must be deactivated first; deletion cannot be undone.',
+    defaultEnabled: false,
+  },
+  elections: {
+    label: 'Board election nominations',
+    page: 'Elections',
+    description:
+      'The Elections page where approved voters nominate themselves, the Commissioners’ review page, and the Candidates page once published. Nominations are accepted only between the election’s opening and closing times.',
     defaultEnabled: false,
   },
 } as const satisfies Record<string, FeatureDefinition>;
