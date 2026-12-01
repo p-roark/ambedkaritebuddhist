@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin, getAuthenticatedUserId } from '@/lib/admin-auth';
+import type { getDb } from '@/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -7,9 +8,8 @@ type EventStatus = 'Upcoming' | 'Registration Started' | 'Event Ended';
 
 type CoordinatorInfo = { id: string; name: string };
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function attachCoordinators(
-  db: any,
+  db: ReturnType<typeof getDb>,
   eventRows: Array<{ id: string }>,
 ): Promise<Map<string, CoordinatorInfo[]>> {
   const map = new Map<string, CoordinatorInfo[]>();

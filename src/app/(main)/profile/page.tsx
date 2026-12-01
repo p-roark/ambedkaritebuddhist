@@ -230,7 +230,7 @@ export default function ProfilePage() {
             <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M12 2a10 10 0 100 20A10 10 0 0012 2z" />
             </svg>
-            <span>You've been added as a family member.</span>
+            <span>You&apos;ve been added as a family member.</span>
             <Link
               href={`/family/accept-invite?code=${session.user.pendingFamilyInvite}`}
               className="font-semibold underline hover:text-amber-900"

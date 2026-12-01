@@ -1,3 +1,5 @@
+import { getCloudflareContext } from '@opennextjs/cloudflare';
+
 type CfEnv = {
   DEPLOYMENT?: string;
   EVENT_IMAGES?: R2Bucket;
@@ -5,7 +7,6 @@ type CfEnv = {
 };
 
 export function getEventImagesBucket() {
-  const { getCloudflareContext } = require('@opennextjs/cloudflare');
   const env = (getCloudflareContext() as { env: CfEnv }).env;
   const isProd = (env?.DEPLOYMENT ?? 'dev') === 'prod';
   const bucket = isProd ? env?.EVENT_IMAGES_PROD : env?.EVENT_IMAGES;

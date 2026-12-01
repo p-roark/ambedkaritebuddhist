@@ -6,13 +6,13 @@ interface EventData {
     id: string
     images?: string[]
     imageFolder: string
-    [key: string]: any
+    [key: string]: unknown
   }>
   upcomingEvents: Array<{
     id: string
     images?: string[]
     imageFolder: string
-    [key: string]: any
+    [key: string]: unknown
   }>
 }
 
