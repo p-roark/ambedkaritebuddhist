@@ -11,6 +11,7 @@ import { MemberDetailsDialog } from '@/components/admin/member-details-dialog';
 import { EmailTestPanel } from '@/components/admin/email-test-panel';
 import { DeleteMemberDialog } from '@/components/admin/delete-member-dialog';
 import { ElectionsPanel } from '@/components/admin/elections-panel';
+import { DashboardNav, type DashboardGroup, type DashboardTabItem } from '@/components/admin/dashboard-nav';
 import { useFeature } from '@/lib/use-feature';
 
 type Role = 'ADMIN' | 'MEMBER';
@@ -396,21 +397,48 @@ export default function DashboardPage() {
 
   const pendingCount = pendingMessages.length + activationRequests.length;
 
-  const tabs: Array<{ id: Tab; label: string; badge?: number }> = isAdmin
+  const tabs: Array<DashboardTabItem<Tab>> = isAdmin
     ? [
-        { id: 'leadership', label: `Leadership (${leadershipRolesList.length})` },
-        { id: 'members', label: `Members (${activeMembers.length} active${pendingRegistrations.length > 0 ? `, ${pendingRegistrations.length} pending` : ''}${inactiveMembers.length > 0 ? `, ${inactiveMembers.length} inactive` : ''})` },
-        { id: 'events', label: `Events (${events.length})` },
-        { id: 'cover-images', label: `Cover Images (${coverImages.length})` },
+        { id: 'leadership', label: 'Leadership', detail: String(leadershipRolesList.length) },
+        {
+          id: 'members',
+          label: 'Members',
+          detail: `${activeMembers.length}${pendingRegistrations.length > 0 ? ` · ${pendingRegistrations.length} pending` : ''}`,
+        },
+        { id: 'events', label: 'Events', detail: String(events.length) },
+        { id: 'cover-images', label: 'Cover Images', detail: String(coverImages.length) },
         { id: 'referrals', label: 'Referral Codes' },
         { id: 'messages', label: 'Messages', badge: pendingCount },
         { id: 'email-members', label: 'Email Members' },
         { id: 'elections', label: 'Elections' },
-        { id: 'donations', label: `Donations (${donationRecords.length})` },
+        { id: 'donations', label: 'Donations', detail: String(donationRecords.length) },
         { id: 'features', label: 'Features' },
         { id: 'settings', label: 'Settings' },
       ]
-    : [{ id: 'events', label: `My Events (${events.length})` }];
+    : [{ id: 'events', label: 'My Events', detail: String(events.length) }];
+
+  // Sidebar groups (Dashboard → sections). A tab not listed here appears under "Other".
+  const tabGroups: Array<DashboardGroup<Tab>> = [
+    { label: 'Community', tabs: ['members', 'referrals', 'leadership'] },
+    { label: 'Messages', tabs: ['messages', 'email-members'] },
+    { label: 'Events', tabs: ['events', 'cover-images'] },
+    { label: 'Elections', tabs: ['elections'] },
+    { label: 'Donations', tabs: ['donations'] },
+    { label: 'Site', tabs: ['features', 'settings'] },
+  ];
+
+  // Keep the section in the address bar, so refreshing or sharing the link returns to it
+  const selectTab = (tab: Tab) => {
+    setActiveTab(tab);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', tab);
+      url.searchParams.delete('message');
+      window.history.replaceState(null, '', url);
+    } catch {
+      /* ignore */
+    }
+  };
 
   const handleRoleChange = async (memberId: string, role: Role) => {
     const res = await fetch('/api/admin/members', {
@@ -697,7 +725,7 @@ export default function DashboardPage() {
             </p>
             <button
               type="button"
-              onClick={() => setActiveTab('messages')}
+              onClick={() => selectTab('messages')}
               className="px-4 py-2 text-sm font-semibold text-white bg-amber-700 rounded-md hover:bg-amber-800"
             >
               Review messages
@@ -706,35 +734,9 @@ export default function DashboardPage() {
         </div>
       )}
 
-      <div className="bg-white border-b">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 overflow-x-auto scrollbar-none">
-          <nav className="flex space-x-6 min-w-max">
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`py-4 px-1 border-b-2 text-sm font-medium whitespace-nowrap transition-colors inline-flex items-center ${
-                  activeTab === tab.id
-                    ? 'border-blue-600 text-blue-600'
-                    : tab.badge
-                      ? 'border-transparent text-red-700 font-semibold hover:text-red-800'
-                      : 'border-transparent text-gray-500 hover:text-gray-700'
-                }`}
-              >
-                {tab.label}
-                {tab.badge ? (
-                  <span className="ml-2 inline-flex min-w-[1.25rem] h-5 px-1.5 items-center justify-center rounded-full bg-red-600 text-white text-xs font-bold">
-                    {tab.badge}
-                    <span className="sr-only"> pending</span>
-                  </span>
-                ) : null}
-              </button>
-            ))}
-          </nav>
-        </div>
-      </div>
-
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8 lg:flex lg:items-start lg:gap-8">
+        {tabs.length > 1 && <DashboardNav tabs={tabs} groups={tabGroups} active={activeTab} onSelect={selectTab} />}
+        <div className="min-w-0 flex-1 mt-5 lg:mt-0">
         {activeTab === 'leadership' && (
           <div className="space-y-6">
             {/* Add new role */}
@@ -1356,7 +1358,7 @@ export default function DashboardPage() {
 
         {activeTab === 'email-members' && <EmailMembersPanel members={members} adminEmail={session.user.email ?? ''} />}
 
-        {activeTab === 'elections' && <ElectionsPanel onOpenEmailMembers={() => setActiveTab('email-members')} />}
+        {activeTab === 'elections' && <ElectionsPanel onOpenEmailMembers={() => selectTab('email-members')} />}
 
         {activeTab === 'referrals' && (
           <div>
@@ -2368,6 +2370,7 @@ export default function DashboardPage() {
             )}
           </div>
         )}
+        </div>
       </div>
 
       {confirmDeactivateMemberId && (
