@@ -89,8 +89,7 @@ export function Navigation() {
             ))}
             {sessionState && (
               <>
-                {/* Admins reach Elections from the Dashboard; another link here would overflow the header at 1280px */}
-                {electionsEnabled && !isAdmin && <Link href="/elections" className={navLinkClass('/elections')}>Elections</Link>}
+                {electionsEnabled && <Link href="/elections" className={navLinkClass('/elections')}>Elections</Link>}
                 <Link href="/profile" className={navLinkClass('/profile')}>Profile</Link>
                 {isAdmin && (
                   <Link href="/dashboard" className={navLinkClass('/dashboard')}>Dashboard</Link>
@@ -111,11 +110,13 @@ export function Navigation() {
             )}
             {sessionState && (
               <>
-                <span className="text-sm text-gray-700 max-w-[120px] truncate">
+                {/* Shown only on wide screens so the menu fits at 1280px (Profile is next to it) */}
+                <span className="hidden 2xl:inline text-sm text-gray-700 max-w-[120px] truncate">
                   {sessionState?.user?.name || sessionState?.user?.email}
                 </span>
                 <button
                   onClick={() => void signOut({ callbackUrl: '/' })}
+                  title={`Signed in as ${sessionState?.user?.name || sessionState?.user?.email || ''}`}
                   className="px-4 py-2 whitespace-nowrap text-sm font-medium text-white bg-primary-blue hover:bg-primary-blue/90 rounded-md transition-colors"
                 >
                   Sign Out
