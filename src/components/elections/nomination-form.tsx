@@ -82,7 +82,8 @@ export function NominationForm({ electionId, posts, fullName, email, onSubmitted
     e.preventDefault();
     if (submittingRef.current) return;
 
-    const check = validateNomination({ ...values, declarations });
+    const postId = posts.length === 1 ? posts[0].id : values.postId;
+    const check = validateNomination({ ...values, postId, declarations });
     const fieldErrors: NominationErrors = check.ok ? {} : { ...check.errors };
     const photoProblem = checkPhotoFile(photo);
     if (photoProblem) fieldErrors.photo = photoProblem;
@@ -97,7 +98,7 @@ export function NominationForm({ electionId, posts, fullName, email, onSubmitted
     try {
       const form = new FormData();
       form.append('electionId', electionId);
-      for (const [key, value] of Object.entries(values)) form.append(key, value);
+      for (const [key, value] of Object.entries({ ...values, postId })) form.append(key, value);
       declarations.forEach((d) => form.append('declarations', d));
       if (photo) form.append('photo', photo);
 

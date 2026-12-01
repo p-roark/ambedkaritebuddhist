@@ -83,8 +83,18 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'You have already submitted a nomination.', alreadySubmitted: true }, { status: 409 });
   }
 
+  // With a single position members aren't asked to choose: use it, even if
+  // their page was loaded before the positions were changed
+  const posts = await db
+    .select({ id: electionPosts.id, title: electionPosts.title })
+    .from(electionPosts)
+    .where(eq(electionPosts.electionId, election.id));
+  if (posts.length === 0) {
+    return NextResponse.json({ error: 'Nominations are not ready yet. Please try again later.' }, { status: 409 });
+  }
+
   const checked = validateNomination({
-    postId: form.get('postId'),
+    postId: posts.length === 1 ? posts[0].id : form.get('postId'),
     ballotName: form.get('ballotName'),
     phone: form.get('phone'),
     city: form.get('city'),
@@ -110,12 +120,7 @@ export async function POST(request: NextRequest) {
   if (!checked.ok || errors.photo || !photoBytes || !photoCheck?.ok) return fieldErrors(errors);
   const fields = checked.value;
 
-  const post = await db
-    .select({ id: electionPosts.id, title: electionPosts.title })
-    .from(electionPosts)
-    .where(and(eq(electionPosts.id, fields.postId), eq(electionPosts.electionId, election.id)))
-    .limit(1)
-    .then((rows) => rows[0] ?? null);
+  const post = posts.find((p) => p.id === fields.postId) ?? null;
   if (!post) return fieldErrors({ postId: 'Choose one of the positions listed.' });
 
   // Photo first: if saving the nomination then fails (e.g. a second click got

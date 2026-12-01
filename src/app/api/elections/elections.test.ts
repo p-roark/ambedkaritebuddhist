@@ -62,6 +62,8 @@ const { POST: publish } = await import('./review/publish/route');
 const { POST: completeElection } = await import('./review/complete/route');
 const { GET: listElections, POST: createElection } = await import('../admin/elections/route');
 const { PUT: updateElection } = await import('../admin/elections/[id]/route');
+const { POST: addPost } = await import('../admin/elections/[id]/posts/route');
+const { DELETE: removePost } = await import('../admin/elections/[id]/posts/[postId]/route');
 const { PATCH: updateVoters } = await import('../admin/voters/route');
 const { POST: addCommissioner } = await import('../admin/election-commissioners/route');
 const { GET: publicImage } = await import('../events/image/route');
@@ -529,5 +531,48 @@ describe('completing an election', () => {
     // Members still see the completed election until the new one is active
     as('voter@example.org');
     expect((await json<{ election: { title: string } }>(await getElection())).election.title).toBe('ABCC Board Election: Nominations');
+  });
+});
+
+describe('positions', () => {
+  it('with one position, nominations go to it even when the form sends none or an old one', async () => {
+    seedElection(openWindow());
+    expect((await submitNomination(nominationForm({ postId: undefined }))).status).toBe(201);
+    as('voter2@example.org');
+    expect((await submitNomination(nominationForm({ postId: 'removed-post' }))).status).toBe(201);
+    expect(state.sqlite.prepare('SELECT DISTINCT postId FROM "Nomination"').all()).toEqual([{ postId: 'post1' }]);
+  });
+
+  it('with no positions, members are told it is not ready instead of a failing form', async () => {
+    seedElection(openWindow());
+    state.sqlite.prepare('DELETE FROM "ElectionPost"').run();
+    const res = await submitNomination(nominationForm({ postId: undefined }));
+    expect(res.status).toBe(409);
+    expect((await json(res)).error).toMatch(/not ready/);
+    expect((await json<{ posts: unknown[] }>(await getElection())).posts).toEqual([]);
+  });
+
+  it('with several positions, members must choose one', async () => {
+    seedElection(openWindow());
+    state.sqlite.prepare('INSERT INTO "ElectionPost" (id, electionId, title, seats, displayOrder, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)').run('post2', 'el1', 'Treasurer', 1, 1, '2026-11-30', '2026-11-30');
+    const res = await submitNomination(nominationForm({ postId: undefined }));
+    expect(res.status).toBe(400);
+    expect((await json<{ fieldErrors: Record<string, string> }>(res)).fieldErrors.postId).toBeTruthy();
+    expect((await submitNomination(nominationForm({ postId: 'post2' }))).status).toBe(201);
+  });
+
+  it('admins cannot remove the last position; they add the new one first', async () => {
+    seedElection(openWindow());
+    seedMember('adm', 'adm@example.org', { role: 'ADMIN' });
+    as('adm@example.org', 'ADMIN');
+    const postParams = (postId: string) => ({ params: Promise.resolve({ id: 'el1', postId }) });
+    const last = await removePost(jsonReq('/', undefined, 'DELETE'), postParams('post1'));
+    expect(last.status).toBe(409);
+    expect((await json(last)).error).toMatch(/at least one position/);
+
+    const added = await addPost(jsonReq('/', { title: 'Board member', seats: 5 }), idParams('el1'));
+    expect(added.status).toBe(201);
+    expect((await removePost(jsonReq('/', undefined, 'DELETE'), postParams('post1'))).status).toBe(200);
+    expect(state.sqlite.prepare('SELECT title, seats FROM "ElectionPost"').all()).toEqual([{ title: 'Board member', seats: 5 }]);
   });
 });

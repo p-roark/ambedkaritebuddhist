@@ -169,6 +169,12 @@ function ElectionBody({
         </p>
       </Card>
     );
+  } else if (posts.length === 0) {
+    main = (
+      <Card>
+        <p className="text-base text-text-dark">Nominations are not ready yet. Please check back soon.</p>
+      </Card>
+    );
   } else if (!viewer?.isVoter) {
     main = (
       <Card>

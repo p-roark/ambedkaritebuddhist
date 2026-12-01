@@ -38,6 +38,13 @@ export async function DELETE(request: NextRequest, { params }: Params) {
   const db = getDb();
   const [{ n }] = await db.select({ n: count() }).from(nominations).where(eq(nominations.postId, postId));
   if (n > 0) return NextResponse.json({ error: 'Members have nominated themselves for this position, so it can’t be removed.' }, { status: 409 });
+  const [{ remaining }] = await db.select({ remaining: count() }).from(electionPosts).where(eq(electionPosts.electionId, id));
+  if (remaining <= 1) {
+    return NextResponse.json(
+      { error: 'An election needs at least one position, or members can’t nominate. Add the new position first, then remove this one.' },
+      { status: 409 },
+    );
+  }
   const deleted = await db
     .delete(electionPosts)
     .where(and(eq(electionPosts.id, postId), eq(electionPosts.electionId, id)))
