@@ -1,6 +1,6 @@
 # Architecture & Technical Reference
 
-> **For AI agents and developers:** how the website is built, deployed and connected. Read this before making changes. Last reviewed December 2026 (migrations up to `0034`).
+> **For AI agents and developers:** how the website is built, deployed and connected. Read this before making changes. Last reviewed December 2026 (migrations up to `0035`).
 
 ---
 
@@ -129,7 +129,7 @@ src/
 ├── test/                    # Vitest setup and SQLite D1 stand-in
 ├── middleware.ts            # Maintenance / under-construction routing
 └── env.d.ts                 # Cloudflare binding types
-migrations/                  # D1 SQL migrations (0001…0034)
+migrations/                  # D1 SQL migrations (0001…0035)
 docs/                        # This file and design notes
 ```
 
@@ -253,14 +253,16 @@ Behind the **Board election nominations** feature switch (off by default). Wordi
 |---|---|---|
 | Admins | Dashboard → Elections (`src/components/admin/elections-panel.tsx`) | Create the election (title, page text, thank-you message, open/close times in Toronto time, status), add positions, choose Commissioners, keep the approved voters' list. Admins do **not** see candidate details. |
 | Approved voters | `/elections` | Submit one nomination per election, read-only afterwards. |
-| Election Commissioners | `/elections/review` | See every nomination (incl. phone), set status (Submitted, Eligible, Not eligible, Withdrawn) and a private note, export CSV, download photos as a ZIP, publish candidates. Commissioners are named members in `ElectionCommissioner`; being an admin is not enough. |
+| Election Commissioners | `/elections/review` | See every nomination (incl. phone), set status (Submitted, Eligible, Not eligible, Withdrawn) and a private note, export CSV, download photos as a ZIP, publish candidates, complete the election with a note. Commissioners are named members in `ElectionCommissioner`; being an admin is not enough. |
 | Signed-in members | `/elections/candidates` | After publishing: ballot name, city, profile and photo of **Eligible** candidates only. |
+
+**Election lifecycle.** Draft (hidden) → Active (nominations open between the open/close times) → **Completed** by the Commissioners on `/elections/review`, with a required internal note (`Election.completedAt/completedBy/completionNote`; admins and Commissioners only) → Archived by an admin (hidden from members). Members see the most recent Active election, else the most recent Completed one (with its Candidates page if published). Admins can reopen a completed election (clears the completion; the log keeps it) and **Start a new election** in Dashboard → Elections, which copies the last election's wording and first position and starts as Draft. Approved-voter flags and Commissioners carry over between elections.
 
 **Rules enforced on the server** (`src/app/api/elections/nominations/route.ts`): signed in and registered, active, `User.approvedVoter`, inside the election's open/close window (close time is the end of the minute, e.g. 23:59:59), one nomination per member (`Nomination_election_user_unique`), all fields and five declarations valid, photo JPG/PNG by its bytes and ≤ 5 MB. Form rules are shared with the browser (`validateNomination`, `checkPhotoFile`).
 
 **Storage and privacy.** Photos go to R2 under `nominations/<electionId>/<nominationId>.jpg|png` and are served only by `/api/elections/nominations/[id]/photo` (candidate, Commissioners, or any registered member once published and Eligible). `/api/events/image` refuses `nominations/` keys. Phone numbers and notes are only in Commissioners' routes.
 
-**Log.** `ElectionLog` records submissions (with a full snapshot, IP and browser), status/note changes, exports, publishing, election and position changes, Commissioner changes and voter approvals. Triggers make it append-only.
+**Log.** `ElectionLog` records submissions (with a full snapshot, IP and browser), status/note changes, exports, publishing, completion (with the note), election and position changes, Commissioner changes and voter approvals. Triggers make it append-only.
 
 **Emails** (`src/lib/emails/nomination.ts`) come from the **Elections** sender (Settings → Email; when blank, the organization email, like every other purpose): a copy to the candidate, and a notice to that same address for the Commissioners. Migration 0034 also adds the "Nominations are open" template to Email Members.
 
@@ -278,7 +280,7 @@ Route handlers live in `src/app/api/**/route.ts`. All use `dynamic = 'force-dyna
 | Members | `/api/registration`, `/api/registration/validate`, `/api/profile`, `/api/profile/family`, `/api/profile/family/accept-invite`, `/api/me/status`, `/api/address-search` |
 | Public | `/api/events`, `/api/events/image`, `/api/events/drive-images`, `/api/contact/messages`, `/api/donations`, `/api/donation-email`, `/api/features` |
 | Events | `/api/events/[id]/register` |
-| Elections | `/api/elections`, `/api/elections/nominations`, `/api/elections/nominations/[id]/photo`, `/api/elections/candidates`; Commissioners: `/api/elections/review` (+ `nominations/[id]`, `nominations/[id]/log`, `export`, `photos`, `publish`) |
+| Elections | `/api/elections`, `/api/elections/nominations`, `/api/elections/nominations/[id]/photo`, `/api/elections/candidates`; Commissioners: `/api/elections/review` (+ `nominations/[id]`, `nominations/[id]/log`, `export`, `photos`, `publish`, `complete`) |
 | Admin | `/api/admin/elections` (+ `[id]`, `[id]/posts`, `[id]/posts/[postId]`), `/api/admin/election-commissioners`, `/api/admin/voters`, `/api/admin/members` (+ `[id]`, `export`), `/api/admin/referral-codes`, `/api/admin/messages`, `/api/admin/events` (+ `[id]`, `[id]/images`), `/api/admin/cover-images` (+ `[key]`), `/api/admin/donations` (+ `objectives`, `objectives/[id]`), `/api/admin/features`, `/api/admin/email-senders`, `/api/admin/email-test`, `/api/admin/email-templates` (+ `[id]`), `/api/admin/member-emails` (+ `[id]`, `[id]/send`, `[id]/retry`, `test`) |
 
 Tests sit next to the route (`route.test.ts`) and run against the SQLite stand-in.

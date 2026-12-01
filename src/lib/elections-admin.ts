@@ -1,6 +1,7 @@
 import { torontoLocalToUtcIso } from '@/lib/toronto-time';
 
-export const ELECTION_STATUSES = ['draft', 'active', 'archived'] as const;
+/** 'completed' is set only by the Commissioners (with a note), never from the admin settings form. */
+export const ELECTION_STATUSES = ['draft', 'active', 'completed', 'archived'] as const;
 export type ElectionStatus = (typeof ELECTION_STATUSES)[number];
 
 export type ElectionSettingsInput = {

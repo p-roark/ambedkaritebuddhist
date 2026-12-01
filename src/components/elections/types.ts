@@ -13,6 +13,7 @@ export type ElectionView = {
   opensAtText: string;
   closesAtText: string;
   window: ElectionWindow;
+  completed: boolean;
   candidatesPublished: boolean;
   commissionersEmail: string;
 };

@@ -59,6 +59,7 @@ const { GET: getLog } = await import('./review/nominations/[id]/log/route');
 const { GET: exportCsv } = await import('./review/export/route');
 const { GET: exportPhotos } = await import('./review/photos/route');
 const { POST: publish } = await import('./review/publish/route');
+const { POST: completeElection } = await import('./review/complete/route');
 const { GET: listElections, POST: createElection } = await import('../admin/elections/route');
 const { PUT: updateElection } = await import('../admin/elections/[id]/route');
 const { PATCH: updateVoters } = await import('../admin/voters/route');
@@ -456,5 +457,77 @@ describe('admin setup', () => {
     expect((await addCommissioner(jsonReq('/', { userId: 'voter2' }))).status).toBe(201);
     as('voter@example.org');
     expect((await addCommissioner(jsonReq('/', { userId: 'voter' }))).status).toBe(403);
+  });
+});
+
+describe('completing an election', () => {
+  it('Commissioners complete it with an internal note; nominations stop; members never see the note', async () => {
+    seedElection(openWindow());
+    const { id } = await json<{ id: string }>(await submitNomination(nominationForm()));
+
+    as('comm@example.org');
+    await updateNomination(jsonReq('/', { status: 'eligible' }, 'PATCH'), idParams(id));
+    await publish(jsonReq('/', { electionId: 'el1', publish: true }));
+    expect((await completeElection(jsonReq('/', { electionId: 'el1', note: '' }))).status).toBe(400);
+    const done = await completeElection(jsonReq('/', { electionId: 'el1', note: 'Results certified by ElectionBuddy on Dec 15.' }));
+    expect(done.status).toBe(200);
+    expect((await completeElection(jsonReq('/', { electionId: 'el1', note: 'again' }))).status).toBe(409);
+
+    const review = await json<{ election: { status: string; completedBy: string; completionNote: string } }>(await getReview(getReq('/api/elections/review')));
+    expect(review.election).toMatchObject({ status: 'completed', completedBy: 'comm@example.org', completionNote: 'Results certified by ElectionBuddy on Dec 15.' });
+    const log = state.sqlite.prepare('SELECT details FROM "ElectionLog" WHERE action = ?').get('election_completed') as { details: string };
+    expect(JSON.parse(log.details).note).toBe('Results certified by ElectionBuddy on Dec 15.');
+
+    // Members: told it is complete, no note, candidates still visible
+    as('voter2@example.org');
+    const page = await getElection();
+    const pageText = await page.text();
+    expect(JSON.parse(pageText).election).toMatchObject({ completed: true, window: 'closed' });
+    expect(pageText).not.toContain('ElectionBuddy');
+    const late = await submitNomination(nominationForm());
+    expect(late.status).toBe(403);
+    expect((await json(late)).error).toMatch(/complete/);
+    expect((await json<{ candidates: unknown[] }>(await getCandidates())).candidates).toHaveLength(1);
+  });
+
+  it('only Commissioners can complete; admins cannot complete it from the settings form', async () => {
+    seedElection(openWindow());
+    seedMember('adm', 'adm@example.org', { role: 'ADMIN' });
+    as('adm@example.org', 'ADMIN');
+    expect((await completeElection(jsonReq('/', { electionId: 'el1', note: 'done' }))).status).toBe(403);
+    const viaSettings = await updateElection(
+      jsonReq('/', { title: 'x', opensAtLocal: '2026-12-01T00:00', closesAtLocal: '2026-12-06T23:59', status: 'completed' }, 'PUT'),
+      idParams('el1'),
+    );
+    expect(viaSettings.status).toBe(400);
+  });
+
+  it('admins can reopen a completed election (clears the completion) and start a new one', async () => {
+    seedElection(openWindow());
+    as('comm@example.org');
+    await completeElection(jsonReq('/', { electionId: 'el1', note: 'Completed by mistake' }));
+    seedMember('adm', 'adm@example.org', { role: 'ADMIN' });
+    as('adm@example.org', 'ADMIN');
+
+    const reopened = await updateElection(
+      jsonReq('/', { title: 'ABCC Board Election: Nominations', opensAtLocal: '2026-11-01T00:00', closesAtLocal: '2027-12-06T23:59', status: 'active' }, 'PUT'),
+      idParams('el1'),
+    );
+    expect(reopened.status).toBe(200);
+    expect(state.sqlite.prepare('SELECT status, completedAt, completionNote FROM "Election" WHERE id = ?').get('el1')).toEqual({ status: 'active', completedAt: null, completionNote: null });
+
+    // Complete again, then start next year's election (draft until made active)
+    as('comm@example.org');
+    await completeElection(jsonReq('/', { electionId: 'el1', note: 'Done' }));
+    as('adm@example.org', 'ADMIN');
+    expect((await createElection(jsonReq('/', { title: '2027 Board Election', opensAtLocal: '2027-11-01T00:00', closesAtLocal: '2027-11-07T23:59', status: 'completed' }))).status).toBe(400);
+    const created = await createElection(jsonReq('/', { title: '2027 Board Election', opensAtLocal: '2027-11-01T00:00', closesAtLocal: '2027-11-07T23:59', status: 'draft', post: { title: 'Director', seats: 5 } }));
+    expect(created.status).toBe(201);
+    const { elections } = await json<{ elections: Array<{ title: string; status: string }> }>(await listElections(getReq('/')));
+    expect(elections.map((e) => [e.title, e.status])).toEqual(expect.arrayContaining([['2027 Board Election', 'draft'], ['ABCC Board Election: Nominations', 'completed']]));
+
+    // Members still see the completed election until the new one is active
+    as('voter@example.org');
+    expect((await json<{ election: { title: string } }>(await getElection())).election.title).toBe('ABCC Board Election: Nominations');
   });
 });

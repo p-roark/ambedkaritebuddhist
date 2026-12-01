@@ -11,11 +11,14 @@ type AdminElection = {
   title: string;
   intro: string;
   thankYouMessage: string;
-  status: 'draft' | 'active' | 'archived';
+  status: 'draft' | 'active' | 'completed' | 'archived';
   opensAtLocal: string;
   closesAtLocal: string;
   window: ElectionWindow;
   candidatesPublishedAt: string | null;
+  completedAtToronto: string | null;
+  completedBy: string | null;
+  completionNote: string | null;
   posts: AdminPost[];
   nominationCounts: Partial<Record<NominationStatus, number>>;
 };
@@ -26,6 +29,7 @@ const input = 'w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:
 const btnPrimary = 'px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-60';
 const btnSecondary = 'px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-60';
 const section = 'bg-white rounded-lg shadow p-6';
+const STATUS_LABELS: Record<string, string> = { draft: 'Draft', active: 'Active', completed: 'Completed', archived: 'Archived' };
 
 async function send(url: string, method: string, body?: unknown): Promise<{ ok: boolean; error?: string; data: Record<string, unknown> }> {
   const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -44,6 +48,8 @@ export function ElectionsPanel({ onOpenEmailMembers }: { onOpenEmailMembers: () 
   const [voters, setVoters] = useState<VoterRow[]>([]);
   const [commissioners, setCommissioners] = useState<Commissioner[]>([]);
   const [error, setError] = useState('');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
 
   const load = useCallback(async () => {
     const [e, v, c] = await Promise.all([
@@ -86,7 +92,9 @@ export function ElectionsPanel({ onOpenEmailMembers }: { onOpenEmailMembers: () 
   if (error) return <div className={section}><p role="alert" className="text-red-700">{error}</p></div>;
   if (!elections) return <div className={section}><p>Loading…</p></div>;
 
-  const current = elections.find((e) => e.status === 'active') ?? elections[0] ?? null;
+  const current =
+    elections.find((e) => e.id === selectedId) ?? elections.find((e) => e.status === 'active') ?? elections[0] ?? null;
+  const showCreate = creating || !current;
 
   return (
     <div className="space-y-6">
@@ -96,8 +104,49 @@ export function ElectionsPanel({ onOpenEmailMembers }: { onOpenEmailMembers: () 
         </div>
       )}
 
-      {current ? <ElectionSettings key={current.id} election={current} onChanged={apply} /> : <CreateElection onCreated={apply} />}
-      {current && <Positions election={current} onChanged={apply} />}
+      {elections.length > 0 && (
+        <div className={`${section} flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between`}>
+          <div className="sm:max-w-md w-full">
+            <label htmlFor="election-picker" className="block text-sm font-medium text-gray-700 mb-1">Election</label>
+            <select
+              id="election-picker"
+              className={input}
+              value={showCreate ? '' : current?.id ?? ''}
+              onChange={(e) => {
+                setCreating(false);
+                setSelectedId(e.target.value);
+              }}
+            >
+              {showCreate && <option value="">New election (not saved yet)</option>}
+              {elections.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.title} · {STATUS_LABELS[e.status] ?? e.status}
+                </option>
+              ))}
+            </select>
+          </div>
+          {!showCreate && (
+            <button type="button" className={btnSecondary} onClick={() => setCreating(true)}>
+              Start a new election
+            </button>
+          )}
+        </div>
+      )}
+
+      {showCreate ? (
+        <CreateElection
+          template={elections[0] ?? null}
+          onCreated={async (id) => {
+            setCreating(false);
+            setSelectedId(id);
+            await apply();
+          }}
+          onCancel={elections.length > 0 ? () => setCreating(false) : undefined}
+        />
+      ) : (
+        current && <ElectionSettings key={current.id} election={current} onChanged={apply} />
+      )}
+      {!showCreate && current && <Positions election={current} onChanged={apply} />}
       <Commissioners commissioners={commissioners} members={voters} onChanged={apply} />
       <Voters voters={voters} onChanged={apply} />
 
@@ -113,31 +162,31 @@ export function ElectionsPanel({ onOpenEmailMembers }: { onOpenEmailMembers: () 
         </div>
       </div>
 
-      {elections.length > 1 && (
-        <div className={section}>
-          <h3 className="text-lg font-semibold text-gray-900">Other elections</h3>
-          <ul className="mt-2 text-sm text-gray-700 list-disc pl-5">
-            {elections.filter((e) => e.id !== current?.id).map((e) => (
-              <li key={e.id}>{e.title} ({e.status})</li>
-            ))}
-          </ul>
-        </div>
-      )}
     </div>
   );
 }
 
-function CreateElection({ onCreated }: { onCreated: () => Promise<unknown> }) {
+function CreateElection({
+  template,
+  onCreated,
+  onCancel,
+}: {
+  /** Previous election to copy the wording and first position from (dates are left for you to set) */
+  template: AdminElection | null;
+  onCreated: (id: string) => Promise<unknown>;
+  onCancel?: () => void;
+}) {
+  const firstPost = template?.posts[0];
   const [form, setForm] = useState({
-    title: DEFAULT_ELECTION.title,
-    intro: DEFAULT_ELECTION.intro,
-    thankYouMessage: DEFAULT_ELECTION.thankYouMessage,
-    opensAtLocal: DEFAULT_ELECTION.opensAtLocal,
-    closesAtLocal: DEFAULT_ELECTION.closesAtLocal,
-    status: 'active',
-    postTitle: DEFAULT_ELECTION.post.title,
-    postSeats: String(DEFAULT_ELECTION.post.seats),
-    postDescription: DEFAULT_ELECTION.post.description,
+    title: template?.title ?? DEFAULT_ELECTION.title,
+    intro: template?.intro ?? DEFAULT_ELECTION.intro,
+    thankYouMessage: template?.thankYouMessage ?? DEFAULT_ELECTION.thankYouMessage,
+    opensAtLocal: template ? '' : DEFAULT_ELECTION.opensAtLocal,
+    closesAtLocal: template ? '' : DEFAULT_ELECTION.closesAtLocal,
+    status: template ? 'draft' : 'active',
+    postTitle: firstPost?.title ?? DEFAULT_ELECTION.post.title,
+    postSeats: String(firstPost?.seats ?? DEFAULT_ELECTION.post.seats),
+    postDescription: firstPost?.description ?? DEFAULT_ELECTION.post.description,
   });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -152,14 +201,18 @@ function CreateElection({ onCreated }: { onCreated: () => Promise<unknown> }) {
     });
     setBusy(false);
     if (!r.ok) return setMessage(r.error ?? 'Could not create the election.');
-    await onCreated();
+    await onCreated(String(r.data.id ?? ''));
   };
 
   return (
     <form onSubmit={submit} className={section}>
-      <h3 className="text-lg font-semibold text-gray-900">Set up the election</h3>
-      <p className="mt-1 text-sm text-gray-600">Filled in with the Commissioners’ wording. Times are Toronto time.</p>
-      <SettingsFields form={form} set={set} />
+      <h3 className="text-lg font-semibold text-gray-900">{template ? 'Start a new election' : 'Set up the election'}</h3>
+      <p className="mt-1 text-sm text-gray-600">
+        {template
+          ? `Wording and first position copied from “${template.title}”. Update them and set the dates (Toronto time). It starts as Draft, so members don’t see it until you make it Active.`
+          : 'Filled in with the Commissioners’ wording. Times are Toronto time.'}
+      </p>
+      <SettingsFields form={form} set={set} allowCompleted={false} />
       <fieldset className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <legend className="text-sm font-semibold text-gray-800 mb-2">First position</legend>
         <Field id="new-post-title" label="Title"><input id="new-post-title" className={input} value={form.postTitle} onChange={(e) => set('postTitle', e.target.value)} /></Field>
@@ -168,6 +221,7 @@ function CreateElection({ onCreated }: { onCreated: () => Promise<unknown> }) {
       </fieldset>
       <div className="mt-4 flex items-center gap-3">
         <button type="submit" disabled={busy} className={btnPrimary}>{busy ? 'Creating…' : 'Create election'}</button>
+        {onCancel && <button type="button" onClick={onCancel} className={btnSecondary}>Cancel</button>}
         {message && <p role="alert" className="text-sm text-red-700">{message}</p>}
       </div>
     </form>
@@ -176,7 +230,7 @@ function CreateElection({ onCreated }: { onCreated: () => Promise<unknown> }) {
 
 type SettingsForm = { title: string; intro: string; thankYouMessage: string; opensAtLocal: string; closesAtLocal: string; status: string };
 
-function SettingsFields<T extends SettingsForm>({ form, set }: { form: T; set: (k: keyof T, v: string) => void }) {
+function SettingsFields<T extends SettingsForm>({ form, set, allowCompleted }: { form: T; set: (k: keyof T, v: string) => void; allowCompleted: boolean }) {
   return (
     <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
       <Field id="el-title" label="Page title" wide><input id="el-title" className={input} value={form.title} onChange={(e) => set('title', e.target.value)} /></Field>
@@ -187,8 +241,9 @@ function SettingsFields<T extends SettingsForm>({ form, set }: { form: T; set: (
       <Field id="el-status" label="Status">
         <select id="el-status" className={input} value={form.status} onChange={(e) => set('status', e.target.value)}>
           <option value="draft">Draft (hidden from members)</option>
-          <option value="active">Active (shown on the Elections page)</option>
-          <option value="archived">Archived</option>
+          <option value="active">{allowCompleted ? 'Active (reopen: clears the completion)' : 'Active (shown on the Elections page)'}</option>
+          {allowCompleted && <option value="completed">Completed (by the Commissioners)</option>}
+          <option value="archived">Archived (hidden from members)</option>
         </select>
       </Field>
     </div>
@@ -229,6 +284,7 @@ function ElectionSettings({ election, onChanged }: { election: AdminElection; on
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h3 className="text-lg font-semibold text-gray-900">Election</h3>
         <p className="text-sm text-gray-700">
+          {election.status === 'completed' ? <strong className="text-green-800">Complete · </strong> : null}
           Nominations {election.window === 'open' ? <strong className="text-green-700">open now</strong> : election.window === 'closed' ? 'closed' : 'not open yet'}
           {' · '}
           {total} received
@@ -239,7 +295,23 @@ function ElectionSettings({ election, onChanged }: { election: AdminElection; on
           {election.candidatesPublishedAt ? ' · candidates published' : ''}
         </p>
       </div>
-      <SettingsFields form={form} set={set} />
+      {election.status === 'completed' && (
+        <div className="mt-4 rounded-md border border-green-200 bg-green-50 p-4 text-sm text-green-900">
+          <p>
+            <strong>Completed</strong> {election.completedAtToronto} by {election.completedBy}. No more nominations are accepted.
+          </p>
+          {election.completionNote && (
+            <>
+              <p className="mt-2 font-semibold">Commissioners’ note (internal)</p>
+              <p className="mt-1 whitespace-pre-line">{election.completionNote}</p>
+            </>
+          )}
+          <p className="mt-2 text-green-800">
+            Members see that the election is complete, and the Candidates page if it was published. Set the status to Archived to hide it, or start a new election.
+          </p>
+        </div>
+      )}
+      <SettingsFields form={form} set={set} allowCompleted={election.status === 'completed'} />
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <button type="submit" disabled={busy} className={btnPrimary}>{busy ? 'Saving…' : 'Save election'}</button>
         {total === 0 && <button type="button" onClick={remove} className={btnSecondary}>Delete (no nominations yet)</button>}

@@ -32,7 +32,11 @@ type ReviewResponse = {
     title: string;
     opensAtText: string;
     closesAtText: string;
+    status: string;
     window: ElectionWindow;
+    completedAtToronto: string | null;
+    completedBy: string | null;
+    completionNote: string | null;
     candidatesPublishedAt: string | null;
     candidatesPublishedAtToronto: string | null;
     candidatesPublishedBy: string | null;
@@ -161,7 +165,12 @@ function Review() {
                     <h2 className="text-lg font-bold text-text-dark">{election.title}</h2>
                   )}
                   <p className="mt-2 text-sm text-text-medium">
-                    Nominations {election.window === 'open' ? 'are open' : election.window === 'closed' ? 'closed' : 'open'} · {election.opensAtText} to {election.closesAtText} (Toronto time)
+                    {election.status === 'completed' ? (
+                      <strong className="text-green-800">Election complete</strong>
+                    ) : (
+                      <>Nominations {election.window === 'open' ? 'are open' : election.window === 'closed' ? 'closed' : 'open'}</>
+                    )}{' '}
+                    · {election.opensAtText} to {election.closesAtText} (Toronto time)
                   </p>
                   <p className="mt-1 text-sm text-text-dark">
                     {data.nominations.length} nomination{data.nominations.length === 1 ? '' : 's'}
@@ -188,6 +197,15 @@ function Review() {
                 publishedAtToronto={election.candidatesPublishedAtToronto}
                 publishedBy={election.candidatesPublishedBy}
                 eligibleCount={counts.eligible ?? 0}
+                onChanged={reload}
+              />
+              <CompleteControl
+                electionId={election.id}
+                status={election.status}
+                windowState={election.window}
+                completedAtToronto={election.completedAtToronto}
+                completedBy={election.completedBy}
+                completionNote={election.completionNote}
                 onChanged={reload}
               />
             </Card>
@@ -338,6 +356,117 @@ function PublishControl({
         )}
       </div>
       {message && <p role="status" className="mt-2 text-sm text-text-dark">{message}</p>}
+    </div>
+  );
+}
+
+function CompleteControl({
+  electionId,
+  status,
+  windowState,
+  completedAtToronto,
+  completedBy,
+  completionNote,
+  onChanged,
+}: {
+  electionId: string;
+  status: string;
+  windowState: ElectionWindow;
+  completedAtToronto: string | null;
+  completedBy: string | null;
+  completionNote: string | null;
+  onChanged: () => Promise<unknown>;
+}) {
+  const [note, setNote] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  if (status === 'completed') {
+    return (
+      <div className="mt-4 rounded-xl border border-green-200 bg-green-50 p-4">
+        <h3 className="text-base font-bold text-green-900">Election complete</h3>
+        <p className="mt-1 text-sm text-green-900">
+          Completed {completedAtToronto} by {completedBy}.
+        </p>
+        {completionNote && (
+          <>
+            <p className="mt-3 text-sm font-semibold text-green-900">Note (admins and Commissioners only)</p>
+            <p className="mt-1 whitespace-pre-line text-sm text-green-900">{completionNote}</p>
+          </>
+        )}
+      </div>
+    );
+  }
+  if (status !== 'active') return null;
+
+  const submit = async () => {
+    setBusy(true);
+    setError('');
+    const res = await fetch('/api/elections/review/complete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ electionId, note }),
+    });
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    setBusy(false);
+    if (!res.ok) {
+      setConfirming(false);
+      setError(body.error ?? 'That did not work. Please try again.');
+      return;
+    }
+    await onChanged();
+  };
+
+  return (
+    <div className="mt-4 rounded-xl border border-slate-200 bg-background-light p-4">
+      <h3 className="text-base font-bold text-text-dark">Complete the election</h3>
+      <p className="mt-1 text-sm text-text-dark">
+        When the election is over, complete it here. No more nominations are accepted. Records, exports and the published Candidates page stay available. Members only see that the election is complete; the note is for admins and Commissioners.
+      </p>
+      {windowState === 'open' && (
+        <p className="mt-2 text-sm font-semibold text-amber-800">Nominations are still open. Completing now closes them early.</p>
+      )}
+      <label htmlFor="complete-note" className="mt-3 block text-sm font-medium text-slate-700">
+        Note<span className="text-red-700" aria-hidden="true"> *</span>
+      </label>
+      <textarea
+        id="complete-note"
+        rows={3}
+        maxLength={2000}
+        value={note}
+        onChange={(e) => {
+          setNote(e.target.value);
+          setConfirming(false);
+        }}
+        aria-required="true"
+        aria-describedby="complete-note-hint"
+        placeholder="e.g. Voting held on ElectionBuddy, Dec 10–14. Results certified Dec 15. Elected: …"
+        className="mt-1 w-full px-3 py-2.5 border border-slate-300 rounded-xl text-base bg-white focus:outline-none focus:ring-2 focus:ring-primary-blue/30"
+      />
+      <p id="complete-note-hint" className="mt-1 text-sm text-text-medium">Recorded in the election log with your name and the time.</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {!confirming ? (
+          <button
+            type="button"
+            disabled={!note.trim()}
+            onClick={() => setConfirming(true)}
+            className={`${buttonClass} bg-primary-blue border-primary-blue text-white hover:bg-primary-blue/90 disabled:opacity-50`}
+          >
+            Complete election
+          </button>
+        ) : (
+          <>
+            <button type="button" disabled={busy} onClick={submit} className={`${buttonClass} bg-green-700 border-green-700 text-white hover:bg-green-800 disabled:opacity-60`}>
+              {busy ? 'Completing…' : 'Yes, complete the election'}
+            </button>
+            <button type="button" disabled={busy} onClick={() => setConfirming(false)} className={`${buttonClass} bg-white border-slate-300 text-slate-700 hover:bg-slate-50`}>
+              Cancel
+            </button>
+          </>
+        )}
+      </div>
+      {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
     </div>
   );
 }
