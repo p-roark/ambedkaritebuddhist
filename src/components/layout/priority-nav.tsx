@@ -19,7 +19,7 @@ const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : us
 
 /**
  * Desktop menu that shows as many links as fit in the available width and
- * moves the rest into a "More" dropdown. Widths are measured from an
+ * moves the rest into a ☰ dropdown. Widths are measured from an
  * invisible copy of every link, and re-measured when the space changes.
  */
 export function PriorityNav({ items, isActive, linkClass, pathname }: Props) {
@@ -107,12 +107,15 @@ export function PriorityNav({ items, isActive, linkClass, pathname }: Props) {
   const overflow = items.slice(visibleCount)
   const overflowActive = overflow.some((item) => isActive(item.href))
 
-  const moreClass = `inline-flex items-center gap-1 px-3 py-2 rounded-md text-sm font-medium whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-blue ${
+  const moreClass = `inline-flex items-center p-2 rounded-md text-sm font-medium whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-blue ${
     overflowActive || open ? 'text-primary-blue bg-blue-50' : 'text-gray-700 hover:text-primary-blue hover:bg-gray-50'
   }`
-  const chevron = (
-    <svg aria-hidden="true" width="12" height="12" viewBox="0 0 20 20" fill="currentColor" className={`transition-transform ${open ? 'rotate-180' : ''}`}>
-      <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd" />
+  // ☰ icon, matching the phone menu
+  const menuIcon = (
+    <svg aria-hidden="true" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+      <line x1="3" y1="6" x2="21" y2="6" />
+      <line x1="3" y1="12" x2="21" y2="12" />
+      <line x1="3" y1="18" x2="21" y2="18" />
     </svg>
   )
 
@@ -130,7 +133,7 @@ export function PriorityNav({ items, isActive, linkClass, pathname }: Props) {
         </div>
         <span className="flex w-max">
           <span ref={moreMeasureRef} className={`${moreClass} flex-none`}>
-            More {chevron}
+            {menuIcon}
           </span>
         </span>
       </div>
@@ -151,9 +154,11 @@ export function PriorityNav({ items, isActive, linkClass, pathname }: Props) {
               aria-expanded={open}
               aria-controls={panelId}
               onClick={() => setOpen((v) => !v)}
+              title="More pages"
               className={moreClass}
             >
-              More<span className="sr-only"> pages</span> {chevron}
+              <span className="sr-only">More pages</span>
+              {menuIcon}
             </button>
             {open && (
               <div
