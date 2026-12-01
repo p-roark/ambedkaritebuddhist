@@ -22,12 +22,23 @@ export async function PUT(request: NextRequest, { params }: Params) {
   const db = getDb();
   const before = await db.select().from(elections).where(eq(elections.id, id)).limit(1).then((r) => r[0] ?? null);
   if (!before) return NextResponse.json({ error: 'Election not found.' }, { status: 404 });
+  if (checked.value.status === 'completed' && before.status !== 'completed') {
+    return NextResponse.json(
+      { error: 'Elections are completed by the Election Commissioners, with a note, on their review page.' },
+      { status: 400 },
+    );
+  }
 
   const now = new Date().toISOString();
   if (checked.value.status === 'active') {
     await db.update(elections).set({ status: 'archived', updatedAt: now }).where(and(eq(elections.status, 'active'), ne(elections.id, id)));
   }
-  await db.update(elections).set({ ...checked.value, updatedAt: now }).where(eq(elections.id, id));
+  // Reopening a completed election clears the completion (the log keeps it)
+  const reopening = before.status === 'completed' && checked.value.status !== 'completed' && checked.value.status !== 'archived';
+  await db
+    .update(elections)
+    .set({ ...checked.value, ...(reopening ? { completedAt: null, completedBy: null, completionNote: null } : {}), updatedAt: now })
+    .where(eq(elections.id, id));
 
   const changes = Object.fromEntries(
     (Object.keys(checked.value) as Array<keyof typeof checked.value>)

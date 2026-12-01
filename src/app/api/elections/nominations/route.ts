@@ -45,10 +45,15 @@ export async function POST(request: NextRequest) {
   const election = await db
     .select()
     .from(elections)
-    .where(and(eq(elections.id, electionId), eq(elections.status, 'active')))
+    .where(eq(elections.id, electionId))
     .limit(1)
     .then((rows) => rows[0] ?? null);
-  if (!election) return NextResponse.json({ error: 'This election is not accepting nominations.' }, { status: 404 });
+  if (election?.status === 'completed') {
+    return NextResponse.json({ error: 'This election is complete. Nominations are closed.' }, { status: 403 });
+  }
+  if (!election || election.status !== 'active') {
+    return NextResponse.json({ error: 'This election is not accepting nominations.' }, { status: 404 });
+  }
 
   // The deadline is enforced here, on the server
   const window = getElectionWindow(election);

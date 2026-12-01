@@ -6,7 +6,7 @@ import { requireAdmin } from '@/lib/admin-auth';
 import { validateElectionSettings } from '@/lib/elections-admin';
 import { writeElectionLog } from '@/lib/elections-server';
 import { getElectionWindow } from '@/lib/elections';
-import { utcIsoToTorontoLocal } from '@/lib/toronto-time';
+import { formatTorontoTimestamp, utcIsoToTorontoLocal } from '@/lib/toronto-time';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,8 +37,11 @@ export async function GET(request: NextRequest) {
       status: e.status,
       opensAtLocal: utcIsoToTorontoLocal(e.opensAt),
       closesAtLocal: utcIsoToTorontoLocal(e.closesAt),
-      window: getElectionWindow(e),
+      window: e.status === 'completed' ? 'closed' : getElectionWindow(e),
       candidatesPublishedAt: e.candidatesPublishedAt,
+      completedAtToronto: e.completedAt ? formatTorontoTimestamp(e.completedAt) : null,
+      completedBy: e.completedBy,
+      completionNote: e.completionNote,
       posts: posts.filter((p) => p.electionId === e.id).map((p) => ({ id: p.id, title: p.title, description: p.description, seats: p.seats })),
       nominationCounts: Object.fromEntries(counts.filter((c) => c.electionId === e.id).map((c) => [c.status, c.n])),
     })),
@@ -53,6 +56,9 @@ export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const checked = validateElectionSettings(body);
   if (!checked.ok) return NextResponse.json({ error: checked.error }, { status: 400 });
+  if (checked.value.status === 'completed') {
+    return NextResponse.json({ error: 'A new election starts as Draft or Active.' }, { status: 400 });
+  }
 
   const db = getDb();
   const id = crypto.randomUUID();

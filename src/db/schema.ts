@@ -375,9 +375,12 @@ export const elections = sqliteTable('Election', {
   thankYouMessage:       text('thankYouMessage').notNull().default(''),
   opensAt:               text('opensAt').notNull(),   // UTC ISO
   closesAt:              text('closesAt').notNull(),  // UTC ISO
-  status:                text('status').notNull().default('draft'), // draft | active | archived
+  status:                text('status').notNull().default('draft'), // draft | active | completed | archived
   candidatesPublishedAt: text('candidatesPublishedAt'),
   candidatesPublishedBy: text('candidatesPublishedBy'),
+  completedAt:           text('completedAt'),     // set when the Commissioners complete the election
+  completedBy:           text('completedBy'),
+  completionNote:        text('completionNote'),  // internal: admins and Commissioners only
   createdBy:             text('createdBy').notNull(),
   createdAt:             text('createdAt').notNull(),
   updatedAt:             text('updatedAt').notNull(),

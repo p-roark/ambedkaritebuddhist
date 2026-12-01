@@ -137,6 +137,13 @@ function ElectionBody({
         </p>
       </Card>
     );
+  } else if (election.completed) {
+    main = (
+      <Card>
+        <h2 className="text-lg font-bold text-text-dark mb-2">This election is complete</h2>
+        <p className="text-base text-text-dark">Nominations are closed. Thank you to everyone who took part.</p>
+      </Card>
+    );
   } else if (election.window === 'not_open') {
     main = (
       <Card>

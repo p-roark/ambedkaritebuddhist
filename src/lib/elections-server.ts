@@ -49,13 +49,25 @@ export async function writeElectionLog(
   });
 }
 
-/** The election members see: the most recent one marked active. */
+/**
+ * The election members see: the most recent active one, otherwise the most
+ * recently completed one (so its published candidates stay visible until an
+ * admin archives it or starts a new election).
+ */
 export async function getCurrentElection(db: Db): Promise<ElectionRow | null> {
-  return db
+  const active = await db
     .select()
     .from(elections)
     .where(eq(elections.status, 'active'))
     .orderBy(desc(elections.opensAt))
+    .limit(1)
+    .then((rows) => rows[0] ?? null);
+  if (active) return active;
+  return db
+    .select()
+    .from(elections)
+    .where(eq(elections.status, 'completed'))
+    .orderBy(desc(elections.completedAt))
     .limit(1)
     .then((rows) => rows[0] ?? null);
 }
