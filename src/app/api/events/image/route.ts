@@ -3,6 +3,8 @@ import { getEventImagesBucket } from '@/lib/r2';
 
 export const dynamic = 'force-dynamic';
 
+const PRIVATE_PREFIXES = ['nominations/'];
+
 function inferImageContentType(key: string) {
   const lower = key.toLowerCase();
   if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
@@ -17,6 +19,11 @@ export async function GET(request: NextRequest) {
   const key = request.nextUrl.searchParams.get('key');
   if (!key) {
     return new Response('Missing image key', { status: 400 });
+  }
+  // Private files share this bucket: nomination photos are served only by
+  // /api/elections/nominations/[id]/photo, which checks who is asking.
+  if (PRIVATE_PREFIXES.some((prefix) => key.startsWith(prefix))) {
+    return new Response('Not found', { status: 404 });
   }
 
   const bucket = getEventImagesBucket();

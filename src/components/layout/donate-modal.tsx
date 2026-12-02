@@ -255,10 +255,10 @@ export function DonateModal({ open, onClose }: DonateModalProps) {
                   </li>
                   <li className="flex gap-3">
                     <span className="flex-shrink-0 w-6 h-6 rounded-full bg-primary-saffron text-white flex items-center justify-center text-xs font-bold">3</span>
-                    <span className="text-sm text-gray-700 pt-0.5">In the message/note field, include your full name and <strong>"ABCC Donation."</strong></span>
+                    <span className="text-sm text-gray-700 pt-0.5">In the message/note field, include your full name and <strong>&quot;ABCC Donation.&quot;</strong></span>
                   </li>
                 </ol>
-                <p className="text-xs text-gray-600 pt-3 border-t border-blue-200">You'll receive a confirmation email from ABCC once your donation is received.</p>
+                <p className="text-xs text-gray-600 pt-3 border-t border-blue-200">You&apos;ll receive a confirmation email from ABCC once your donation is received.</p>
               </div>
               <form onSubmit={(e) => { handleSubmit(e).catch((err: unknown) => { console.error(err); setError('Unexpected error. Please try again.'); }) }} className="space-y-3">
                 <div className="flex items-center gap-2 mb-4">

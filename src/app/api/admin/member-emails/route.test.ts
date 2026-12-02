@@ -50,10 +50,10 @@ beforeEach(() => {
 });
 
 describe('templates', () => {
-  it('comes with four editable starter templates', async () => {
+  it('comes with five editable starter templates', async () => {
     const { templates } = await json<{ templates: Array<{ id: string; name: string }> }>(await listTemplates(req()));
     expect(templates.map((t) => t.name).sort()).toEqual(
-      ['Board election announcement', 'Community update', 'Event invitation', 'Notice of annual general meeting'],
+      ['Board election announcement', 'Community update', 'Event invitation', 'Nominations are open', 'Notice of annual general meeting'],
     );
   });
 

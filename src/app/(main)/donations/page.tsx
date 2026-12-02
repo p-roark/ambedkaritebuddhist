@@ -62,12 +62,12 @@ export default function Page() {
                 3
               </span>
               <span className="text-lg text-gray-700 pt-1">
-                In the message/note field, include your full name and <strong>"ABCC Donation."</strong>
+                In the message/note field, include your full name and <strong>&quot;ABCC Donation.&quot;</strong>
               </span>
             </li>
           </ol>
           <p className="mt-8 text-lg text-gray-700 p-6 bg-blue-50 rounded-lg border border-primary-blue/20">
-            You'll receive a confirmation email from ABCC once your donation is received.
+            You&apos;ll receive a confirmation email from ABCC once your donation is received.
           </p>
         </div>
       </section>

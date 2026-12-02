@@ -30,6 +30,10 @@ export const EMAIL_PURPOSES = {
     label: 'Events',
     description: 'Event registration confirmations and updates.',
   },
+  elections: {
+    label: 'Elections',
+    description: 'The Election Commissioners’ address. Board nominations are emailed to it, and candidates’ copies are sent from it.',
+  },
   familyInvites: {
     label: 'Family invites',
     description: 'Invitations to link a family member’s account.',
