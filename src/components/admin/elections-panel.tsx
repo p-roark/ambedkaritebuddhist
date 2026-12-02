@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { DEFAULT_ELECTION, NOMINATION_STATUSES, type ElectionWindow, type NominationStatus } from '@/lib/elections';
 import { useFeature } from '@/lib/use-feature';
+import { countsAsRegistered } from '@/lib/registration';
 
 type AdminPost = { id: string; title: string; description: string; seats: number };
 type AdminElection = {
@@ -22,7 +23,7 @@ type AdminElection = {
   posts: AdminPost[];
   nominationCounts: Partial<Record<NominationStatus, number>>;
 };
-type VoterRow = { id: string; name: string; email: string; registrationCompletedAt: string | null; approvedVoter: boolean };
+type VoterRow = { id: string; name: string; email: string; registrationCompletedAt: string | null; role?: string | null; approvedVoter: boolean };
 type Commissioner = { userId: string; name: string; email: string; addedBy: string; addedAt: string };
 
 const input = 'w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
@@ -420,7 +421,7 @@ function Voters({ voters, onChanged }: { voters: VoterRow[]; onChanged: () => Pr
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [confirmAll, setConfirmAll] = useState(false);
-  const registered = voters.filter((v) => v.registrationCompletedAt);
+  const registered = voters.filter((v) => countsAsRegistered(v));
   const approved = voters.filter((v) => v.approvedVoter);
   const toApprove = registered.filter((v) => !v.approvedVoter).length;
   const shown = useMemo(() => {
@@ -476,7 +477,7 @@ function Voters({ voters, onChanged }: { voters: VoterRow[]; onChanged: () => Pr
             {shown.map((v) => (
               <tr key={v.id}>
                 <td className="px-3 py-2"><span className="font-medium text-gray-900">{v.name}</span><br /><span className="text-gray-500">{v.email}</span></td>
-                <td className="px-3 py-2 text-gray-700">{v.registrationCompletedAt ? 'Complete' : 'Pending'}</td>
+                <td className="px-3 py-2 text-gray-700">{v.registrationCompletedAt ? 'Complete' : v.role === 'ADMIN' ? 'Admin' : 'Pending'}</td>
                 <td className="px-3 py-2">
                   <label className="inline-flex items-center gap-2">
                     <input

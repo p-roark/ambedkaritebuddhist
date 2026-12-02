@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { registrationLabel } from '@/lib/registration';
 import { PROVINCE_OPTIONS, RESIDENCY_STATUS_OPTIONS } from '@/lib/registration-config';
 
 type MemberDetails = {
@@ -184,7 +185,7 @@ export function MemberDetailsDialog({ memberId, onClose, onSaved }: MemberDetail
                 {[
                   ['Role', member.role],
                   ['Account status', member.status],
-                  ['Registration', member.registrationCompletedAt ? `Completed ${formatDate(member.registrationCompletedAt)}` : 'Pending'],
+                  ['Registration', registrationLabel(member, formatDate)],
                   ['Consent', member.disclaimerAcceptedAt ? `${formatDate(member.disclaimerAcceptedAt)} (${member.disclaimerVersion ?? '—'})` : 'Not given'],
                   ['18 or older', member.ageConfirmedAt ? `Confirmed ${formatDate(member.ageConfirmedAt)}` : 'Not confirmed'],
                   ['Board / committee interest', member.boardInterest ? 'Yes' : 'No'],
