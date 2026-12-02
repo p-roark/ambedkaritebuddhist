@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { countsAsRegistered } from '@/lib/registration';
 import type { EmailableMember } from './types';
 
 type Filter = 'all' | 'registered' | 'board';
@@ -25,7 +26,7 @@ export function RecipientPicker({ members, selected, onChange }: RecipientPicker
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
     return members
-      .filter((m) => filter === 'all' || (filter === 'registered' ? Boolean(m.registrationCompletedAt) : Boolean(m.boardInterest)))
+      .filter((m) => filter === 'all' || (filter === 'registered' ? countsAsRegistered(m) : Boolean(m.boardInterest)))
       .filter((m) => !q || [m.name, m.email, m.city ?? ''].some((v) => v.toLowerCase().includes(q)))
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [members, filter, search]);
@@ -90,7 +91,7 @@ export function RecipientPicker({ members, selected, onChange }: RecipientPicker
                 <span className="block text-xs text-gray-500 break-all">
                   {m.email}
                   {m.city ? ` · ${m.city}` : ''}
-                  {!m.registrationCompletedAt ? ' · registration pending' : ''}
+                  {!countsAsRegistered(m) ? ' · registration pending' : ''}
                 </span>
               </span>
             </label>

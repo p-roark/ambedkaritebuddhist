@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, or } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { users } from '@/db/schema';
 import { requireAdmin } from '@/lib/admin-auth';
 import { writeElectionLog } from '@/lib/elections-server';
+import { isListedMember } from '@/lib/member-scope';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,12 +19,13 @@ export async function GET(request: NextRequest) {
       name: users.name,
       email: users.email,
       registrationCompletedAt: users.registrationCompletedAt,
+      role: users.role,
       approvedVoter: users.approvedVoter,
       approvedVoterAt: users.approvedVoterAt,
       approvedVoterBy: users.approvedVoterBy,
     })
     .from(users)
-    .where(eq(users.status, 'active'))
+    .where(and(eq(users.status, 'active'), isListedMember()))
     .orderBy(asc(users.name));
   return NextResponse.json({ members: rows });
 }
@@ -33,7 +35,7 @@ const MAX_IDS = 500;
 /**
  * Admins: change the voters' list.
  * { userIds: string[], approved: boolean } — approve or remove those members
- * { approveAllRegistered: true } — approve every active member who has completed registration
+ * { approveAllRegistered: true } — approve every active member who has completed registration, and admins
  */
 export async function PATCH(request: NextRequest) {
   const admin = await requireAdmin(request);
@@ -47,14 +49,20 @@ export async function PATCH(request: NextRequest) {
   let approved: boolean;
   if (body.approveAllRegistered === true) {
     approved = true;
-    where = and(eq(users.status, 'active'), isNotNull(users.registrationCompletedAt), eq(users.approvedVoter, false));
+    // Registered = completed the form, or an admin (let in without it)
+    where = and(
+      eq(users.status, 'active'),
+      isListedMember(),
+      or(isNotNull(users.registrationCompletedAt), eq(users.role, 'ADMIN')),
+      eq(users.approvedVoter, false),
+    );
   } else {
     const ids = Array.isArray(body.userIds) ? [...new Set(body.userIds.map(String))] : [];
     if (ids.length === 0 || ids.length > MAX_IDS || typeof body.approved !== 'boolean') {
       return NextResponse.json({ error: 'Choose members and whether to approve or remove them.' }, { status: 400 });
     }
     approved = body.approved;
-    where = and(inArray(users.id, ids), eq(users.approvedVoter, !approved));
+    where = and(inArray(users.id, ids), isListedMember(), eq(users.approvedVoter, !approved));
   }
 
   const changed = await db

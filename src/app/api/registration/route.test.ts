@@ -185,6 +185,24 @@ describe('POST /api/registration', () => {
     state.sessionEmail = null;
     expect((await post(validForm)).status).toBe(401);
   });
+
+  it('lets an admin who skipped the form fill it in, so they count as registered', async () => {
+    state.sessionEmail = 'admin@example.com';
+    state.sessionRole = 'ADMIN';
+    const before = (await (await getRegistration()).json()) as { registrationStatus: string; formCompleted: boolean };
+    expect(before).toMatchObject({ registrationStatus: 'complete', formCompleted: false });
+
+    const res = await post(validForm);
+    expect(res.status).toBe(200);
+    expect((await res.json()) as Record<string, unknown>).not.toHaveProperty('alreadyComplete');
+    expect(userRow('admin@example.com')).toMatchObject({ role: 'ADMIN', residencyStatus: 'CITIZEN' });
+    expect(userRow('admin@example.com')?.registrationCompletedAt).toBeTruthy();
+
+    // A second submission changes nothing
+    const again = (await (await post(validForm)).json()) as { alreadyComplete?: boolean };
+    expect(again.alreadyComplete).toBe(true);
+    expect(((await (await getRegistration()).json()) as { formCompleted: boolean }).formCompleted).toBe(true);
+  });
 });
 
 describe('GET /api/registration', () => {

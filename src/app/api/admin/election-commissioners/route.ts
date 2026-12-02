@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { electionCommissioners, users } from '@/db/schema';
 import { requireAdmin } from '@/lib/admin-auth';
 import { writeElectionLog } from '@/lib/elections-server';
+import { isListedMember } from '@/lib/member-scope';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,7 +31,7 @@ export async function POST(request: NextRequest) {
   const member = await db
     .select({ id: users.id, name: users.name, email: users.email, status: users.status })
     .from(users)
-    .where(eq(users.id, String(userId ?? '')))
+    .where(and(eq(users.id, String(userId ?? '')), isListedMember()))
     .limit(1)
     .then((r) => r[0] ?? null);
   if (!member || member.status !== 'active') return NextResponse.json({ error: 'Choose an active member.' }, { status: 400 });

@@ -42,6 +42,8 @@ export async function GET() {
     return NextResponse.json(
       {
         registrationStatus: current.registrationStatus,
+        // False for admins who were let in without the form (they can still fill it in)
+        formCompleted: Boolean(current.user?.registrationCompletedAt),
         prefill: {
           name: pickDisplayName({ dbName: row?.name, sessionName: current.sessionName, email: current.email }),
           email: current.email,
@@ -71,7 +73,9 @@ export async function POST(request: NextRequest) {
     const current = await getCurrentUser();
     if (!current) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    if (current.registrationStatus === 'complete' && current.user) {
+    // Admins are let in without the form but can still complete it (so they
+    // count as registered); anyone who has completed it already is done
+    if (current.registrationStatus === 'complete' && current.user?.registrationCompletedAt) {
       return NextResponse.json({ ok: true, alreadyComplete: true }, { status: 200 });
     }
 

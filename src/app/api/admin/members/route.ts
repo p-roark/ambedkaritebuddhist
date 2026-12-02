@@ -64,10 +64,11 @@ export async function GET(request: NextRequest) {
   }
 
   // Also allow coordinators (any user who coordinates at least one event)
-  const [{ and, eq, isNotNull, ne, or }, { getDb }, { eventCoordinators, users }] = await Promise.all([
+  const [{ eq }, { getDb }, { eventCoordinators, users }, { isListedMember }] = await Promise.all([
     import('drizzle-orm'),
     import('@/db'),
     import('@/db/schema'),
+    import('@/lib/member-scope'),
   ]);
   if (!isAdmin) {
     const userId = await getAuthenticatedUserId(request);
@@ -97,16 +98,7 @@ export async function GET(request: NextRequest) {
       province: users.province,
     })
     .from(users)
-    .where(
-      and(
-        ne(users.role, 'STUDENT'),
-        or(
-          isNotNull(users.referredBy),
-          eq(users.role, 'ADMIN'),
-          eq(users.role, 'LEADER'),
-        ),
-      ),
-    );
+    .where(isListedMember());
 
   const normalizedMembers = members.map((member) => ({
     ...member,

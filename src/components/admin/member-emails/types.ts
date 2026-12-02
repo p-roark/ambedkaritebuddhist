@@ -5,6 +5,7 @@ export type EmailableMember = {
   email: string;
   status: string;
   registrationCompletedAt: string | null;
+  role?: string | null;
   boardInterest?: boolean | null;
   city?: string | null;
   province?: string | null;

@@ -24,6 +24,8 @@ type Profile = {
   education: string | null;
   interests: string | null;
   notes: string | null;
+  /** Null for admins who were let in without the registration form */
+  registrationCompletedAt?: string | null;
 };
 
 type FamilyMember = {
@@ -242,6 +244,23 @@ export default function ProfilePage() {
       )}
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+        {profile && profile.registrationCompletedAt === null && (
+          <div className="rounded-2xl border border-amber-300 bg-amber-50 p-5 sm:p-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-base font-bold text-amber-900">Complete your member registration</h2>
+              <p className="mt-1 text-sm text-amber-900">
+                You were let in without the registration form. Fill it in so your details and consent are on record, the same as every member.
+              </p>
+            </div>
+            <Link
+              href="/join?complete=1"
+              className="shrink-0 inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-primary-blue text-white text-sm font-semibold hover:bg-primary-blue/90 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary-saffron"
+            >
+              Complete my registration
+            </Link>
+          </div>
+        )}
+
         <div className="bg-white rounded-2xl border border-background-gray shadow-sm p-6">
           <div className="mb-5">
             <h2 className="text-xl font-bold text-text-dark">Personal Details</h2>
