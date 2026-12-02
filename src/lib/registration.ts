@@ -27,6 +27,23 @@ export function getRegistrationStatus(
   return 'invite_required';
 }
 
+/**
+ * Admins are let in without the registration form, so they count as
+ * registered even before they fill it in (they can, from their Profile).
+ */
+export function countsAsRegistered(member: { registrationCompletedAt: string | null; role?: string | null }): boolean {
+  return Boolean(member.registrationCompletedAt) || member.role === 'ADMIN';
+}
+
+/** "Completed …", "Admin (form not filled in)" or "Pending", for admin screens. */
+export function registrationLabel(
+  member: { registrationCompletedAt: string | null; role?: string | null },
+  formatDate: (iso: string) => string = (iso) => iso.slice(0, 10),
+): string {
+  if (member.registrationCompletedAt) return `Completed ${formatDate(member.registrationCompletedAt)}`;
+  return member.role === 'ADMIN' ? 'Admin (form not filled in)' : 'Pending';
+}
+
 export type ProfileFields = {
   name: string;
   phone: string;

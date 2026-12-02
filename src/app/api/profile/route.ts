@@ -50,6 +50,7 @@ export async function GET(_request: NextRequest) {
       interests: users.interests,
       notes: users.notes,
       image: users.image,
+      registrationCompletedAt: users.registrationCompletedAt,
     })
     .from(users)
     .where(eq(users.id, userId))

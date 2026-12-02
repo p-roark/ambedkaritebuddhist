@@ -62,7 +62,7 @@ const { POST: publish } = await import('./review/publish/route');
 const { POST: completeElection } = await import('./review/complete/route');
 const { GET: listElections, POST: createElection } = await import('../admin/elections/route');
 const { PUT: updateElection } = await import('../admin/elections/[id]/route');
-const { PATCH: updateVoters } = await import('../admin/voters/route');
+const { GET: listVoters, PATCH: updateVoters } = await import('../admin/voters/route');
 const { POST: addCommissioner } = await import('../admin/election-commissioners/route');
 const { GET: publicImage } = await import('../events/image/route');
 const { clearFeatureFlagsCache } = await import('@/lib/feature-flags-server');
@@ -76,7 +76,7 @@ const idParams = (id: string) => ({ params: Promise.resolve({ id }) });
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6]);
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
 
-function seedMember(id: string, email: string, opts: { voter?: boolean; registered?: boolean; status?: string; role?: string } = {}) {
+function seedMember(id: string, email: string, opts: { voter?: boolean; registered?: boolean; status?: string; role?: string; invited?: boolean } = {}) {
   state.sqlite
     .prepare(
       'INSERT INTO "User" (id, name, email, passwordHash, role, status, referredBy, registrationCompletedAt, approvedVoter, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -88,7 +88,7 @@ function seedMember(id: string, email: string, opts: { voter?: boolean; register
       '',
       opts.role ?? 'MEMBER',
       opts.status ?? 'active',
-      'BHIM-ABC-1234',
+      opts.invited === false ? null : 'BHIM-ABC-1234',
       opts.registered === false ? null : '2026-10-01T00:00:00.000Z',
       opts.voter === false ? 0 : 1,
       '2026-10-01',
@@ -529,5 +529,32 @@ describe('completing an election', () => {
     // Members still see the completed election until the new one is active
     as('voter@example.org');
     expect((await json<{ election: { title: string } }>(await getElection())).election.title).toBe('ABCC Board Election: Nominations');
+  });
+});
+
+describe('voters list membership', () => {
+  beforeEach(() => {
+    seedMember('adm', 'adm@example.org', { role: 'ADMIN', registered: false, voter: false });
+    seedMember('noinvite', 'noinvite@example.org', { invited: false, registered: false, voter: false });
+    as('adm@example.org', 'ADMIN');
+  });
+
+  it('lists the same people as Dashboard → Members (no accounts without an invite)', async () => {
+    const { members } = await json<{ members: Array<{ email: string }> }>(await listVoters(getReq('/')));
+    const emails = members.map((m) => m.email);
+    expect(emails).toContain('adm@example.org');
+    expect(emails).not.toContain('noinvite@example.org');
+  });
+
+  it('"Approve all registered" includes admins who skipped the form, but not accounts without an invite', async () => {
+    await updateVoters(jsonReq('/', { approveAllRegistered: true }, 'PATCH'));
+    const flag = (id: string) => (state.sqlite.prepare('SELECT approvedVoter FROM "User" WHERE id = ?').get(id) as { approvedVoter: number }).approvedVoter;
+    expect(flag('adm')).toBe(1);
+    expect(flag('noinvite')).toBe(0);
+    expect(await json(await updateVoters(jsonReq('/', { userIds: ['noinvite'], approved: true }, 'PATCH')))).toMatchObject({ changed: 0 });
+  });
+
+  it('accounts without an invite cannot be made Commissioners', async () => {
+    expect((await addCommissioner(jsonReq('/', { userId: 'noinvite' }))).status).toBe(400);
   });
 });

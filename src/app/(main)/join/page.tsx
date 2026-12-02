@@ -45,6 +45,8 @@ function JoinFlow() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const code = normalizeInviteCode(searchParams.get('code'));
+  // /join?complete=1: an admin (let in without the form) chose to fill it in
+  const completeOwn = searchParams.get('complete') === '1';
   const inviteCallbackUrl = `/join?code=${encodeURIComponent(code ?? '')}`;
   const emailSignIn = useFeature('emailSignIn') === true;
   const [view, setView] = useState<ViewState>({ kind: 'loading' });
@@ -64,10 +66,13 @@ function JoinFlow() {
       if (status === 'authenticated') {
         const res = await fetch('/api/registration', { cache: 'no-store' });
         if (!res.ok) throw new Error('Failed to load registration');
-        const data = (await res.json()) as { registrationStatus: RegistrationStatus; prefill: RegistrationFormValues };
+        const data = (await res.json()) as { registrationStatus: RegistrationStatus; formCompleted?: boolean; prefill: RegistrationFormValues };
         registrationStatus = data.registrationStatus;
         prefill = data.prefill;
 
+        if (registrationStatus === 'complete' && completeOwn && data.formCompleted === false) {
+          return { kind: 'form', prefill, isExistingMember: true };
+        }
         if (registrationStatus === 'complete') {
           clearPendingInviteCode();
           router.replace('/');
@@ -96,7 +101,7 @@ function JoinFlow() {
     return () => {
       alive = false;
     };
-  }, [status, code, router]);
+  }, [status, code, router, completeOwn]);
 
   const handleSuccess = async () => {
     completedRef.current = true;
