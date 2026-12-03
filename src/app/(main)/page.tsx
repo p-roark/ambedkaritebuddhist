@@ -4,6 +4,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { Hero } from '@/components/sections/hero'
 import { EventsPreview } from '@/components/sections/events-preview'
+import { WhatsNew } from '@/components/sections/whats-new'
 import { normalizeImagePath } from '@/lib/image-path'
 
 interface Event {
@@ -218,6 +219,9 @@ export default function Home() {
 
   return (
     <div className="w-full">
+      {/* WHAT'S NEW (signed-in members only; hidden when nothing is new) */}
+      <WhatsNew />
+
       {/* Hero */}
       <Hero
         title="Walking the Path of Buddha. Continuing the Vision of Ambedkar."
