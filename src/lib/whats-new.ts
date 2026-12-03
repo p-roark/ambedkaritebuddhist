@@ -15,6 +15,11 @@ export type WhatsNewItem = {
  * Turns the Elections API response into a "What's new" item for the home page,
  * or null when there is nothing to show (switch off, no election, or completed).
  */
+/** Ends a sentence with one period, even when the date text already ends with "p.m.". */
+function sentence(text: string): string {
+  return text.endsWith('.') ? text : `${text}.`;
+}
+
 export function electionWhatsNew(data: ElectionsResponse | null | undefined): WhatsNewItem | null {
   if (!data?.enabled || !data.election || data.election.completed) return null;
 
@@ -28,7 +33,7 @@ export function electionWhatsNew(data: ElectionsResponse | null | undefined): Wh
   if (election.window === 'not_open') {
     return {
       ...base,
-      body: `Nominations open ${election.opensAtText}.`,
+      body: sentence(`Nominations open ${election.opensAtText}`),
       link: { href: '/elections', label: 'Election details' },
     };
   }
@@ -43,7 +48,7 @@ export function electionWhatsNew(data: ElectionsResponse | null | undefined): Wh
     }
     return {
       ...base,
-      body: `Nominations are open until ${election.closesAtText}.`,
+      body: sentence(`Nominations are open until ${election.closesAtText}`),
       link: viewer?.isVoter
         ? { href: '/elections', label: 'Nominate yourself' }
         : { href: '/elections', label: 'Election details' },

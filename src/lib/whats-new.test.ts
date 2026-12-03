@@ -44,6 +44,11 @@ describe('electionWhatsNew', () => {
     expect(item?.secondaryLink).toBeUndefined();
   });
 
+  it('does not double the period after "p.m."', () => {
+    const item = electionWhatsNew(makeData({ closesAtText: 'Sunday, December 6, 2026 at 11:59 p.m.' }));
+    expect(item?.body).toBe('Nominations are open until Sunday, December 6, 2026 at 11:59 p.m.');
+  });
+
   it('links non-voters to the election details instead', () => {
     const item = electionWhatsNew(makeData({}, { viewer: { isCommissioner: false, isVoter: false } }));
     expect(item?.link.label).toBe('Election details');

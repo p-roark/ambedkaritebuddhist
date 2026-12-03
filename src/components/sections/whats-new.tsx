@@ -30,7 +30,11 @@ export function WhatsNew() {
     }
   }, [active])
 
-  const items = active && election ? [election] : []
+  return <WhatsNewList items={active && election ? [election] : []} />
+}
+
+/** The strip itself; renders nothing for an empty list. */
+export function WhatsNewList({ items }: { items: WhatsNewItem[] }) {
   if (items.length === 0) return null
 
   return (
@@ -55,7 +59,7 @@ export function WhatsNew() {
               <div className="flex flex-col sm:flex-row gap-2">
                 <Link
                   href={item.link.href}
-                  className="inline-block text-center px-5 py-2 rounded-full font-bold bg-primary-blue text-white hover:bg-primary-blue/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary-blue"
+                  className="inline-block text-center px-5 py-2 rounded-full font-bold border-2 border-primary-blue bg-primary-blue text-white hover:bg-primary-blue/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary-blue"
                 >
                   {item.link.label}
                 </Link>
