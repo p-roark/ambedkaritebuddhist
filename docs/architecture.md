@@ -266,6 +266,8 @@ Behind the **Board election nominations** feature switch (off by default). Wordi
 
 **Emails** (`src/lib/emails/nomination.ts`) come from the **Elections** sender (Settings → Email; when blank, the organization email, like every other purpose): a copy to the candidate, and a notice to that same address for the Commissioners. Migration 0034 also adds the "Nominations are open" template to Email Members.
 
+**Home page "What's new".** Signed-in members see a strip above the hero (`src/components/sections/whats-new.tsx`) with a card for the current election, built from `/api/elections` by `electionWhatsNew` (`src/lib/whats-new.ts`): before opening → opening date; open → "Nominate yourself" (approved voters), "View your nomination" (already nominated) or "Election details"; closed → "Meet the candidates" once published; Commissioners also get "Review nominations". Hidden when the switch is off, there is no election, or it is completed. Add future items to the same strip.
+
 **Times.** Stored as UTC ISO; shown and edited in Toronto time (`src/lib/toronto-time.ts`). `Nomination.submittedAtToronto` keeps the readable Toronto timestamp.
 
 ---
