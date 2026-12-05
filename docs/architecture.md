@@ -260,6 +260,8 @@ Behind the **Board election nominations** feature switch (off by default). Wordi
 
 **Rules enforced on the server** (`src/app/api/elections/nominations/route.ts`): signed in and registered, active, `User.approvedVoter`, inside the election's open/close window (close time is the end of the minute, e.g. 23:59:59), one nomination per member (`Nomination_election_user_unique`), all fields and every declaration valid, photo JPG/PNG by its bytes and ≤ 5 MB. Form rules are shared with the browser (`validateNomination`, `checkPhotoFile`).
 
+**Photo capture.** The nomination form's photo field (`src/components/elections/photo-picker.tsx`) has **Take a photo** (phones and tablets open the front camera app via `capture="user"`; laptops get a webcam window, `webcam-dialog.tsx`, using `getUserMedia`) and **Choose a photo**. Before upload, `preparePhotoFile` / `shrinkToJpeg` (`src/lib/photo-capture.ts`) keep JPG/PNG under 5 MB as they are and turn anything bigger or in another format (HEIC, WebP) into a JPEG of at most 2000 px, so the server rules are unchanged.
+
 **Storage and privacy.** Photos go to R2 under `nominations/<electionId>/<nominationId>.jpg|png` and are served only by `/api/elections/nominations/[id]/photo` (candidate, Commissioners, or any registered member once published and Eligible). `/api/events/image` refuses `nominations/` keys. Phone numbers and notes are only in Commissioners' routes.
 
 **Log.** `ElectionLog` records submissions (with a full snapshot, IP and browser), status/note changes, exports, publishing, completion (with the note), election and position changes, Commissioner changes and voter approvals. Triggers make it append-only.
