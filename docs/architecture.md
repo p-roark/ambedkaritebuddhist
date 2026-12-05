@@ -241,6 +241,8 @@ Dashboard → **Email Members** (admins only, `src/components/admin/member-email
 
 Sending (`src/lib/member-emails-server.ts`) copies the recipients into `MemberEmailRecipient` when the email is created, then `POST /api/admin/member-emails/:id/send` sends the next batch of 15 (a free-plan Worker may make 50 outgoing requests and 50 database queries per request); the dashboard calls it until nothing is pending. Each batch first claims its recipients, so two windows never email the same person; claims left by an interrupted request are retried after 10 minutes. Failed recipients keep their error and can be retried; interrupted emails can be resumed from **Sent emails**. Emails go from the **Member announcements** address in Settings → Email. Gmail access tokens are reused per sender for 45 minutes (`src/lib/email.ts`).
 
+**Attachments** (`src/lib/email-attachments.ts`, `attachment-picker.tsx`): up to 3 files, 5 MB in total (PDF, JPG, PNG, Word, Excel, PowerPoint). The browser base64-encodes each file (76-character lines) and uploads the text to `POST /api/admin/member-emails/attachments`, which checks the extension and the file's first bytes and stores it privately in R2 under `email-attachments/<id>` (refused by `/api/events/image`). The email record keeps the list in `MemberEmail.attachments` (migration 0036). Emails with files are sent as multipart messages through Gmail's upload endpoint (raw message, no second base64 pass), in batches of 5; encoding in the browser keeps Worker CPU low. Files used by a created email stay in R2 so sending can resume or retry; files removed before sending are deleted.
+
 ---
 
 ## Board election nominations

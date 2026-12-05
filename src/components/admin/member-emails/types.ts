@@ -27,4 +27,5 @@ export type MemberEmailSummary = EmailProgress & {
   subject: string;
   sentBy: string;
   createdAt: string;
+  attachments?: Array<{ id: string; name: string; size: number }>;
 };

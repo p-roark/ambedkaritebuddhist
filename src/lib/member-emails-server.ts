@@ -4,6 +4,15 @@ import { memberEmailRecipients, memberEmails, users } from '@/db/schema';
 import { isEmailConfigured, sendEmailAs } from '@/lib/email';
 import { getOrgContact, resolveSender } from '@/lib/email-senders-server';
 import { renderMemberEmail } from '@/lib/member-email';
+import {
+  ATTACHMENT_PREFIX,
+  MAX_ATTACHMENTS,
+  MAX_ATTACHMENTS_BYTES,
+  formatBytes,
+  parseAttachments,
+  type EmailAttachment,
+} from '@/lib/email-attachments';
+import { getEventImagesBucket } from '@/lib/r2';
 
 /**
  * Emails per send request. Each email is one outgoing request to Gmail, and a
@@ -11,11 +20,63 @@ import { renderMemberEmail } from '@/lib/member-email';
  * database queries per request; 15 leaves room for the token and bookkeeping.
  */
 export const SEND_BATCH_SIZE = 15;
+/** Smaller batches when files are attached: each email is a larger upload to Gmail. */
+export const SEND_BATCH_SIZE_WITH_FILES = 5;
 
 /** Recipients claimed by a request that never finished are retried after this. */
 const STALE_CLAIM_MS = 10 * 60_000;
 
 export const MAX_RECIPIENTS = 2000;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * Looks up uploaded attachments by id and checks the limits (number of files
+ * and total size), using the details stored with each file in R2.
+ */
+export async function resolveAttachments(ids: unknown): Promise<{ ok: true; attachments: EmailAttachment[] } | { ok: false; error: string }> {
+  const list = Array.isArray(ids) ? [...new Set(ids.filter((id): id is string => typeof id === 'string'))] : [];
+  if (list.length === 0) return { ok: true, attachments: [] };
+  if (list.length > MAX_ATTACHMENTS) return { ok: false, error: `You can attach up to ${MAX_ATTACHMENTS} files.` };
+  if (!list.every((id) => UUID.test(id))) return { ok: false, error: 'An attachment could not be found. Please attach it again.' };
+
+  const bucket = getEventImagesBucket();
+  const attachments: EmailAttachment[] = [];
+  for (const id of list) {
+    const head = await bucket.head(`${ATTACHMENT_PREFIX}${id}`);
+    const meta = head?.customMetadata;
+    if (!head || !meta?.name || !meta.type) return { ok: false, error: 'An attachment could not be found. Please attach it again.' };
+    attachments.push({ id, name: meta.name, type: meta.type, size: Number(meta.size) || 0 });
+  }
+  const total = attachments.reduce((sum, a) => sum + a.size, 0);
+  if (total > MAX_ATTACHMENTS_BYTES) {
+    return { ok: false, error: `Attachments can add up to ${formatBytes(MAX_ATTACHMENTS_BYTES)} in total (these add up to ${formatBytes(total)}).` };
+  }
+  return { ok: true, attachments };
+}
+
+/** Reads the attachments' text from R2, ready to put into each email. */
+async function loadAttachmentBodies(attachments: EmailAttachment[]) {
+  if (attachments.length === 0) return [];
+  const bucket = getEventImagesBucket();
+  return Promise.all(
+    attachments.map(async (a) => {
+      const object = await bucket.get(`${ATTACHMENT_PREFIX}${a.id}`);
+      if (!object) throw new Error(`The attachment “${a.name}” is missing from storage.`);
+      return { filename: a.name, contentType: a.type, base64: await object.text() };
+    }),
+  );
+}
+
+/** Whether a sent (or partly sent) email uses this attachment. */
+export async function isAttachmentInUse(id: string): Promise<boolean> {
+  const rows = await getDb()
+    .select({ id: memberEmails.id })
+    .from(memberEmails)
+    .where(sql`instr(${memberEmails.attachments}, ${id}) > 0`)
+    .limit(1);
+  return rows.length > 0;
+}
 
 export type MemberEmailProgress = { total: number; sent: number; failed: number; pending: number };
 
@@ -30,6 +91,7 @@ export async function createMemberEmail(input: {
   templateId: string | null;
   userIds: string[];
   sentBy: string;
+  attachments?: EmailAttachment[];
 }): Promise<{ id: string; recipientCount: number } | null> {
   const db = getDb();
   const id = crypto.randomUUID();
@@ -42,6 +104,7 @@ export async function createMemberEmail(input: {
     templateId: input.templateId,
     sentBy: input.sentBy,
     recipientCount: 0,
+    attachments: JSON.stringify(input.attachments ?? []),
     createdAt: now,
   });
 
@@ -91,6 +154,15 @@ export async function sendNextBatch(emailId: string): Promise<SendBatchResult> {
     return { ok: false, status: 503, error: 'Email sending isn’t set up on this site yet (Gmail secrets missing).' };
   }
 
+  const attachmentList = parseAttachments(email.attachments);
+  const batchSize = attachmentList.length > 0 ? SEND_BATCH_SIZE_WITH_FILES : SEND_BATCH_SIZE;
+  let files: Awaited<ReturnType<typeof loadAttachmentBodies>>;
+  try {
+    files = await loadAttachmentBodies(attachmentList);
+  } catch (error) {
+    return { ok: false, status: 500, error: error instanceof Error ? error.message : 'An attachment could not be read.' };
+  }
+
   // Claim the next recipients, so two open tabs can't send to the same person
   const now = new Date();
   const waiting = or(
@@ -101,7 +173,7 @@ export async function sendNextBatch(emailId: string): Promise<SendBatchResult> {
     .select({ email: memberEmailRecipients.email })
     .from(memberEmailRecipients)
     .where(and(eq(memberEmailRecipients.emailId, emailId), waiting))
-    .limit(SEND_BATCH_SIZE);
+    .limit(batchSize);
   const batch = await db
     .update(memberEmailRecipients)
     .set({ status: 'sending', sentAt: now.toISOString() })
@@ -115,7 +187,7 @@ export async function sendNextBatch(emailId: string): Promise<SendBatchResult> {
     for (const recipient of batch) {
       const { subject, html } = renderMemberEmail(email, recipient, branding);
       try {
-        await sendEmailAs(sender, { to: recipient.email, subject, html });
+        await sendEmailAs(sender, { to: recipient.email, subject, html, attachments: files });
         sent.push(recipient.email);
       } catch (error) {
         failed.push({ email: recipient.email, error: (error instanceof Error ? error.message : String(error)).slice(0, 300) });
@@ -155,6 +227,7 @@ export type MemberEmailSummary = {
   subject: string;
   sentBy: string;
   createdAt: string;
+  attachments: EmailAttachment[];
 } & MemberEmailProgress;
 
 /** Most recent member emails with their delivery counts. */
@@ -165,6 +238,7 @@ export async function listMemberEmails(limit = 20): Promise<MemberEmailSummary[]
       subject: memberEmails.subject,
       sentBy: memberEmails.sentBy,
       createdAt: memberEmails.createdAt,
+      attachments: memberEmails.attachments,
       total: sql<number>`count(${memberEmailRecipients.email})`,
       sent: sql<number>`coalesce(sum(case when ${memberEmailRecipients.status} = 'sent' then 1 else 0 end), 0)`,
       failed: sql<number>`coalesce(sum(case when ${memberEmailRecipients.status} = 'failed' then 1 else 0 end), 0)`,
@@ -174,7 +248,7 @@ export async function listMemberEmails(limit = 20): Promise<MemberEmailSummary[]
     .groupBy(memberEmails.id)
     .orderBy(desc(memberEmails.createdAt))
     .limit(limit);
-  return rows.map((r) => ({ ...r, pending: r.total - r.sent - r.failed }));
+  return rows.map((r) => ({ ...r, attachments: parseAttachments(r.attachments), pending: r.total - r.sent - r.failed }));
 }
 
 /** Failed recipients of one email, with the reason. */
@@ -186,7 +260,11 @@ export async function listFailedRecipients(emailId: string) {
 }
 
 /** Sends the email to the admin only, filled in with their own name, to check it. */
-export async function sendTestMemberEmail(message: { subject: string; body: string }, adminEmail: string): Promise<SendBatchResult> {
+export async function sendTestMemberEmail(
+  message: { subject: string; body: string },
+  adminEmail: string,
+  attachments: EmailAttachment[] = [],
+): Promise<SendBatchResult> {
   if (!isEmailConfigured()) {
     return { ok: false, status: 503, error: 'Email sending isn’t set up on this site yet (Gmail secrets missing).' };
   }
@@ -199,7 +277,7 @@ export async function sendTestMemberEmail(message: { subject: string; body: stri
   const [sender, branding] = await Promise.all([resolveSender('announcements'), getOrgContact()]);
   const { subject, html } = renderMemberEmail(message, { name: admin?.name ?? 'Admin' }, branding);
   try {
-    await sendEmailAs(sender, { to: adminEmail, subject: `[Test] ${subject}`, html });
+    await sendEmailAs(sender, { to: adminEmail, subject: `[Test] ${subject}`, html, attachments: await loadAttachmentBodies(attachments) });
     return { ok: true, progress: { total: 1, sent: 1, failed: 0, pending: 0 } };
   } catch (error) {
     return { ok: false, status: 502, error: `Could not send the test email: ${error instanceof Error ? error.message : String(error)}` };

@@ -162,3 +162,30 @@ describe('access tokens', () => {
     expect(tokenCalls()).toBe(2);
   });
 });
+
+describe('attachments', () => {
+  it('sends a multipart message with the files through the upload endpoint', async () => {
+    const { sendEmail } = await import('./email');
+    fetchMock.mockResolvedValueOnce(tokenOk()).mockResolvedValueOnce(new Response('{"id":"m1"}', { status: 200 }));
+    await sendEmail('announcements', {
+      to: 'a@example.org',
+      subject: 'AGM',
+      html: '<p>Jai Bhim — see attached</p>',
+      attachments: [{ filename: 'सूचना AGM.pdf', contentType: 'application/pdf', base64: 'JVBERi0xLjc=' }],
+    });
+    const [url, init] = fetchMock.mock.calls[1];
+    expect(String(url)).toContain('/upload/gmail/v1/users/me/messages/send?uploadType=media');
+    expect(init.headers['Content-Type']).toBe('message/rfc822');
+    const raw = String(init.body);
+    const boundary = /boundary="([^"]+)"/.exec(raw)?.[1];
+    expect(boundary).toBeTruthy();
+    expect(raw).toContain('Content-Type: multipart/mixed');
+    expect(raw).toContain('Content-Type: application/pdf');
+    expect(raw).toContain(`filename*=UTF-8''${encodeURIComponent('सूचना AGM.pdf')}`);
+    expect(raw).toContain('JVBERi0xLjc=');
+    expect(raw.trimEnd().endsWith(`--${boundary}--`)).toBe(true);
+    // The HTML part is base64, so it decodes back to the original
+    const htmlPart = raw.split(`--${boundary}`)[1].split('\r\n\r\n')[1].trim();
+    expect(Buffer.from(htmlPart.replace(/\r\n/g, ''), 'base64').toString()).toBe('<p>Jai Bhim — see attached</p>');
+  });
+});
