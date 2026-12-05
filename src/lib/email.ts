@@ -1,6 +1,7 @@
 import { EMAIL_PURPOSES, isValidEmailAddress, type EmailPurpose } from '@/lib/email-senders';
 import { resolveSender, type ResolvedSender } from '@/lib/email-senders-server';
 import { escapeHtml } from '@/lib/email-templates';
+import { toMimeBase64 } from '@/lib/email-attachments';
 
 export type EmailMessage = {
   to: string | string[];
@@ -8,11 +9,15 @@ export type EmailMessage = {
   html: string;
   /** Where replies go (e.g. the person who wrote in), instead of the sender */
   replyTo?: string;
+  /** Files to attach; `base64` is MIME base64 (76-character lines), see src/lib/email-attachments.ts */
+  attachments?: Array<{ filename: string; contentType: string; base64: string }>;
 };
 
 const GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const GMAIL_SEND_URL = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
+// Takes the raw message as it is (no base64 of the whole message), up to 35 MB; used for attachments
+const GMAIL_UPLOAD_SEND_URL = 'https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media';
 
 // Convert ArrayBuffer or Uint8Array to base64url string
 function toBase64Url(buffer: ArrayBuffer | Uint8Array): string {
@@ -128,15 +133,21 @@ function encodeHeader(value: string): string {
   return `=?UTF-8?B?${btoa(String.fromCharCode(...new TextEncoder().encode(value)))}?=`;
 }
 
-// Build a raw RFC 2822 message and send it via the Gmail API
-async function sendViaGmail(
-  accessToken: string,
-  sender: { address: string; name: string },
-  { to, subject, html, replyTo }: EmailMessage,
-): Promise<void> {
+/** A Content-Disposition filename that works for any language (RFC 2231), with a plain fallback. */
+function attachmentDisposition(filename: string): string {
+  const plain = filename.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '');
+  const encoded = encodeURIComponent(filename).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `attachment; filename="${plain}"; filename*=UTF-8''${encoded}`;
+}
+
+/**
+ * Builds the raw RFC 2822 message. With attachments it is multipart/mixed: the
+ * HTML part (base64, so long lines and any language are safe) and one part per file.
+ */
+export function buildRawMessage(sender: { address: string; name: string }, { to, subject, html, replyTo, attachments }: EmailMessage): string {
   const recipients = (Array.isArray(to) ? to : [to]).map((address) => address.replace(/[\r\n,<>]/g, '').trim()).filter(Boolean);
   if (recipients.length === 0) throw new Error('[email] No recipients');
-  const raw = [
+  const headers = [
     `From: ${encodeHeader(sender.name.replace(/["\r\n]/g, ''))} <${sender.address}>`,
     `To: ${recipients.join(', ')}`,
     // Only a plain, valid address — anything else could inject headers
@@ -144,21 +155,51 @@ async function sendViaGmail(
     // Line breaks in a subject would start new headers
     `Subject: ${encodeHeader(subject.replace(/[\r\n]+/g, ' '))}`,
     'MIME-Version: 1.0',
-    'Content-Type: text/html; charset=utf-8',
-    '',
-    html,
-  ].join('\r\n');
+  ];
+  if (!attachments || attachments.length === 0) {
+    return [...headers, 'Content-Type: text/html; charset=utf-8', '', html].join('\r\n');
+  }
 
-  const encodedRaw = toBase64Url(new TextEncoder().encode(raw));
+  const boundary = `abcc-${crypto.randomUUID()}`;
+  const htmlBase64 = toMimeBase64(new TextEncoder().encode(html));
+  const parts = [
+    [`--${boundary}`, 'Content-Type: text/html; charset=utf-8', 'Content-Transfer-Encoding: base64', '', htmlBase64].join('\r\n'),
+    ...attachments.map((a) =>
+      [
+        `--${boundary}`,
+        `Content-Type: ${a.contentType.replace(/[\r\n;]/g, '')}`,
+        'Content-Transfer-Encoding: base64',
+        `Content-Disposition: ${attachmentDisposition(a.filename.replace(/[\r\n]/g, ' '))}`,
+        '',
+        a.base64,
+      ].join('\r\n'),
+    ),
+  ];
+  return [...headers, `Content-Type: multipart/mixed; boundary="${boundary}"`, '', ...parts, `--${boundary}--`, ''].join('\r\n');
+}
 
-  const res = await fetch(GMAIL_SEND_URL, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ raw: encodedRaw }),
-  });
+// Send a message via the Gmail API
+async function sendViaGmail(
+  accessToken: string,
+  sender: { address: string; name: string },
+  message: EmailMessage,
+): Promise<void> {
+  const raw = buildRawMessage(sender, message);
+  const withFiles = Boolean(message.attachments?.length);
+
+  // Attachments: send the raw message as it is (large; avoids base64-ing it again).
+  // Otherwise the JSON form, as before.
+  const res = withFiles
+    ? await fetch(GMAIL_UPLOAD_SEND_URL, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'message/rfc822' },
+        body: raw,
+      })
+    : await fetch(GMAIL_SEND_URL, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ raw: toBase64Url(new TextEncoder().encode(raw)) }),
+      });
 
   if (!res.ok) {
     const err = await res.text();

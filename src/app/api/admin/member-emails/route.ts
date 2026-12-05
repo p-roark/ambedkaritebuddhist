@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ emails: await listMemberEmails() }, { status: 200, headers: { 'Cache-Control': 'no-store' } });
 }
 
-// POST /api/admin/member-emails { subject, body, templateId?, userIds } — create
+// POST /api/admin/member-emails { subject, body, templateId?, userIds, attachmentIds? } — create
 // the email and its recipient list; sending then happens in batches via
 // POST /api/admin/member-emails/:id/send
 export async function POST(request: NextRequest) {
@@ -34,7 +34,12 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: `Please choose at most ${MAX_RECIPIENTS} members per email.` }, { status: 400 });
   }
 
+  const { resolveAttachments } = await import('@/lib/member-emails-server');
+  const files = await resolveAttachments(body.attachmentIds);
+  if (!files.ok) return NextResponse.json({ error: files.error }, { status: 400 });
+
   const created = await createMemberEmail({
+    attachments: files.attachments,
     subject,
     body: text,
     templateId: typeof body.templateId === 'string' ? body.templateId : null,

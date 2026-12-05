@@ -28,6 +28,12 @@ export function EmailHistory({ emails, sending, onResume, onRetryFailed }: Email
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-gray-900 break-words">{e.subject}</p>
                   <p className="text-xs text-gray-500">{formatDate(e.createdAt)} · by {e.sentBy}</p>
+                  {e.attachments && e.attachments.length > 0 && (
+                    <p className="text-xs text-gray-600">
+                      <span aria-hidden="true">📎 </span>
+                      {e.attachments.map((a) => a.name).join(', ')}
+                    </p>
+                  )}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {e.pending > 0 && (
