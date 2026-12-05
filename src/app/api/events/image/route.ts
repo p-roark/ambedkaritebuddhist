@@ -3,7 +3,7 @@ import { getEventImagesBucket } from '@/lib/r2';
 
 export const dynamic = 'force-dynamic';
 
-const PRIVATE_PREFIXES = ['nominations/'];
+const PRIVATE_PREFIXES = ['nominations/', 'email-attachments/'];
 
 function inferImageContentType(key: string) {
   const lower = key.toLowerCase();

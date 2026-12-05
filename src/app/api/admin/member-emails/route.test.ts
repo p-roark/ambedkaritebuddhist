@@ -17,12 +17,31 @@ vi.mock('@/lib/auth', () => ({
 // Capture emails instead of calling Gmail
 const sendMock = vi.hoisted(() => vi.fn<[unknown, { to: string; subject: string; html: string }], Promise<boolean>>(async () => true));
 vi.mock('@/lib/email', () => ({ sendEmailAs: sendMock, isEmailConfigured: () => state.configured }));
+// In-memory stand-in for the R2 bucket
+const bucket = vi.hoisted(() => {
+  const objects = new Map<string, { text: string; customMetadata?: Record<string, string> }>();
+  return {
+    objects,
+    put: vi.fn(async (key: string, text: string, opts?: { customMetadata?: Record<string, string> }) => {
+      objects.set(key, { text, customMetadata: opts?.customMetadata });
+    }),
+    head: vi.fn(async (key: string) => (objects.has(key) ? { customMetadata: objects.get(key)?.customMetadata } : null)),
+    get: vi.fn(async (key: string) => {
+      const o = objects.get(key);
+      return o ? { text: async () => o.text } : null;
+    }),
+    delete: vi.fn(async (key: string) => void objects.delete(key)),
+  };
+});
+vi.mock('@/lib/r2', () => ({ getEventImagesBucket: () => bucket }));
 
 const { GET: listEmails, POST: createEmail } = await import('./route');
 const { POST: sendBatch } = await import('./[id]/send/route');
 const { POST: retry } = await import('./[id]/retry/route');
 const { GET: getEmail } = await import('./[id]/route');
 const { POST: sendTest } = await import('./test/route');
+const { POST: uploadAttachment, DELETE: deleteAttachment } = await import('./attachments/route');
+const { toMimeBase64 } = await import('@/lib/email-attachments');
 const { GET: listTemplates, POST: createTemplate } = await import('../email-templates/route');
 const { PUT: updateTemplate, DELETE: deleteTemplate } = await import('../email-templates/[id]/route');
 
@@ -45,6 +64,7 @@ beforeEach(() => {
   state.db = db;
   state.role = 'ADMIN';
   state.configured = true;
+  bucket.objects.clear();
   sendMock.mockReset();
   sendMock.mockImplementation(async () => true);
 });
@@ -153,5 +173,65 @@ describe('sending to members', () => {
     expect((await sendBatch(req(), idParams('x'))).status).toBe(403);
     expect((await listTemplates(req())).status).toBe(403);
     expect((await sendTest(req(message))).status).toBe(403);
+  });
+});
+
+describe('attachments', () => {
+  const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37, ...new Array(200).fill(65)]);
+  const upload = (name: string, bytes: Uint8Array) =>
+    uploadAttachment(new NextRequest(`http://localhost/api/admin/member-emails/attachments?name=${encodeURIComponent(name)}`, { method: 'POST', body: toMimeBase64(bytes) }));
+
+  it('stores an uploaded file privately and sends it with every member’s copy', async () => {
+    const res = await upload('AGM notice.pdf', PDF);
+    expect(res.status).toBe(201);
+    const file = await json<{ id: string; name: string; type: string; size: number }>(res);
+    expect(file).toMatchObject({ name: 'AGM notice.pdf', type: 'application/pdf', size: PDF.length });
+    expect(bucket.objects.has(`email-attachments/${file.id}`)).toBe(true);
+
+    for (let i = 0; i < 7; i++) seedMember(`m${i}`, `Member${i} Test`, `m${i}@example.org`);
+    const { id } = await json<{ id: string }>(await createEmail(req({ ...message, userIds: Array.from({ length: 7 }, (_, i) => `m${i}`), attachmentIds: [file.id] })));
+
+    // Smaller batches with files attached
+    const first = await json<{ progress: Progress }>(await sendBatch(req(), idParams(id)));
+    expect(first.progress).toMatchObject({ sent: 5, pending: 2 });
+    const second = await json<{ progress: Progress }>(await sendBatch(req(), idParams(id)));
+    expect(second.progress).toMatchObject({ sent: 7, pending: 0 });
+
+    const sentMessage = sendMock.mock.calls[0][1] as unknown as { attachments: Array<{ filename: string; contentType: string; base64: string }> };
+    expect(sentMessage.attachments).toEqual([{ filename: 'AGM notice.pdf', contentType: 'application/pdf', base64: toMimeBase64(PDF) }]);
+
+    // Listed in Sent emails, and kept in storage once used (resume and retry need it)
+    const { emails } = await json<{ emails: Array<{ attachments: Array<{ name: string }> }> }>(await listEmails(req()));
+    expect(emails[0].attachments.map((a) => a.name)).toEqual(['AGM notice.pdf']);
+    await deleteAttachment(new NextRequest(`http://localhost/x?id=${file.id}`, { method: 'DELETE' }));
+    expect(bucket.objects.has(`email-attachments/${file.id}`)).toBe(true);
+  });
+
+  it('includes attachments in the test copy, and removes unused uploads', async () => {
+    const file = await json<{ id: string }>(await upload('photo.png', new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])));
+    expect((await sendTest(req({ ...message, attachmentIds: [file.id] }))).status).toBe(200);
+    expect((sendMock.mock.calls[0][1] as unknown as { attachments: unknown[] }).attachments).toHaveLength(1);
+
+    await deleteAttachment(new NextRequest(`http://localhost/x?id=${file.id}`, { method: 'DELETE' }));
+    expect(bucket.objects.has(`email-attachments/${file.id}`)).toBe(false);
+  });
+
+  it('refuses disallowed, disguised and oversized files, and too many', async () => {
+    expect((await upload('run.exe', PDF)).status).toBe(400);
+    expect((await upload('fake.pdf', new Uint8Array([0x4d, 0x5a, 0, 0, 0, 0, 0, 0]))).status).toBe(400);
+    expect((await upload('big.pdf', new Uint8Array(5 * 1024 * 1024 + 10).fill(0x25))).status).toBe(400);
+
+    const ids: string[] = [];
+    for (let i = 0; i < 4; i++) ids.push((await json<{ id: string }>(await upload(`file${i}.pdf`, PDF))).id);
+    seedMember('m1', 'Member One', 'm1@example.org');
+    const tooMany = await createEmail(req({ ...message, userIds: ['m1'], attachmentIds: ids }));
+    expect(tooMany.status).toBe(400);
+    const missing = await createEmail(req({ ...message, userIds: ['m1'], attachmentIds: ['00000000-0000-4000-8000-000000000000'] }));
+    expect((await json<{ error: string }>(missing)).error).toMatch(/attach it again/);
+  });
+
+  it('is admin-only', async () => {
+    state.role = 'MEMBER';
+    expect((await upload('a.pdf', PDF)).status).toBe(403);
   });
 });

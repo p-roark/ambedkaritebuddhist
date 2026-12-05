@@ -5,6 +5,8 @@ import { fetchOrgSettings } from '@/lib/org-settings-client';
 import { checkMemberEmail, renderMemberEmail, unfilledBlanks } from '@/lib/member-email';
 import { EmailHistory } from './email-history';
 import { RecipientPicker } from './recipient-picker';
+import { AttachmentPicker } from './attachment-picker';
+import { formatBytes, type EmailAttachment } from '@/lib/email-attachments';
 import { TemplatesManager } from './templates-manager';
 import type { EmailableMember, EmailProgress, EmailTemplate, MemberEmailSummary } from './types';
 
@@ -26,6 +28,7 @@ export function EmailMembersPanel({ members, adminEmail }: EmailMembersPanelProp
   const [templateId, setTemplateId] = useState('');
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
+  const [attachments, setAttachments] = useState<EmailAttachment[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [branding, setBranding] = useState({ orgName: 'Ambedkarite Buddhist Community of Canada', contactEmail: '' });
   const [confirming, setConfirming] = useState(false);
@@ -119,7 +122,7 @@ export function EmailMembersPanel({ members, adminEmail }: EmailMembersPanelProp
     const res = await fetch('/api/admin/member-emails', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ subject, body, templateId: templateId || null, userIds: [...selected] }),
+      body: JSON.stringify({ subject, body, templateId: templateId || null, userIds: [...selected], attachmentIds: attachments.map((a) => a.id) }),
     }).catch(() => null);
     const data = (await res?.json().catch(() => ({}))) as { id?: string; recipientCount?: number; error?: string } | undefined;
     if (!res?.ok || !data?.id) {
@@ -137,7 +140,7 @@ export function EmailMembersPanel({ members, adminEmail }: EmailMembersPanelProp
     const res = await fetch('/api/admin/member-emails/test', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ subject, body }),
+      body: JSON.stringify({ subject, body, attachmentIds: attachments.map((a) => a.id) }),
     }).catch(() => null);
     const data = (await res?.json().catch(() => ({}))) as { error?: string } | undefined;
     setBusy(false);
@@ -192,6 +195,7 @@ export function EmailMembersPanel({ members, adminEmail }: EmailMembersPanelProp
             </p>
           )}
           {!check.ok && (subject || body) && <p className="text-sm text-red-700">{check.error}</p>}
+          <AttachmentPicker attachments={attachments} onChange={setAttachments} disabled={busy} />
         </div>
 
         <RecipientPicker members={activeMembers} selected={selected} onChange={setSelected} />
@@ -203,6 +207,11 @@ export function EmailMembersPanel({ members, adminEmail }: EmailMembersPanelProp
               <p className="text-sm text-gray-700">
                 As {previewMember.name} will see it · <strong>Subject:</strong> {preview.subject}
               </p>
+              {attachments.length > 0 && (
+                <p className="text-sm text-gray-700">
+                  <strong>Attached:</strong> {attachments.map((a) => `${a.name} (${formatBytes(a.size)})`).join(', ')}
+                </p>
+              )}
               <iframe title="Email preview" sandbox="" srcDoc={preview.html} className="w-full h-96 rounded-md border border-gray-200 bg-white" />
             </>
           ) : (
@@ -240,6 +249,9 @@ export function EmailMembersPanel({ members, adminEmail }: EmailMembersPanelProp
             <div className="space-y-3 px-6 py-5">
               <h3 id="confirm-send-title" className="text-base font-semibold text-gray-900">Send to {selected.size} {selected.size === 1 ? 'member' : 'members'}?</h3>
               <p className="text-sm text-gray-700"><strong>Subject:</strong> {subject}</p>
+              {attachments.length > 0 && (
+                <p className="text-sm text-gray-700"><strong>Attached:</strong> {attachments.map((a) => a.name).join(', ')}</p>
+              )}
               {blanks.length > 0 && (
                 <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
                   The email still contains <strong>{blanks.join(', ')}</strong>. Fill these in before sending?

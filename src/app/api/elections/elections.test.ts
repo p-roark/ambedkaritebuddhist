@@ -56,6 +56,7 @@ const { GET: getCandidates } = await import('./candidates/route');
 const { GET: getReview } = await import('./review/route');
 const { PATCH: updateNomination } = await import('./review/nominations/[id]/route');
 const { GET: getLog } = await import('./review/nominations/[id]/log/route');
+const { PUT: editDetails } = await import('./review/nominations/[id]/details/route');
 const { GET: exportCsv } = await import('./review/export/route');
 const { GET: exportPhotos } = await import('./review/photos/route');
 const { POST: publish } = await import('./review/publish/route');
@@ -351,6 +352,83 @@ describe('Commissioners', () => {
     const { entries } = await json<{ entries: Array<{ action: string; actorEmail: string; details: Record<string, unknown> }> }>(await getLog(getReq('/'), idParams(a)));
     expect(entries.map((e) => e.action)).toEqual(['nomination_submitted', 'status_changed']);
     expect(entries[1]).toMatchObject({ actorEmail: 'comm@example.org', details: { from: 'submitted', to: 'eligible', noteAfter: 'Membership confirmed' } });
+  });
+
+  function editForm(overrides: Record<string, string> = {}, photo?: { bytes: Uint8Array; type: string }) {
+    const fields: Record<string, string> = {
+      postId: 'post1',
+      ballotName: 'Savitri Phule',
+      phone: '416-555-0123',
+      city: 'Brampton',
+      about: 'I have volunteered with the community for ten years.',
+      goals: 'Youth programs and newcomer support.',
+      reason: 'Candidate emailed a correction.',
+      ...overrides,
+    };
+    const form = new FormData();
+    for (const [k, v] of Object.entries(fields)) form.append(k, v);
+    if (photo) form.append('photo', new File([photo.bytes as BlobPart], 'new.png', { type: photo.type }));
+    return new NextRequest('http://localhost/', { method: 'PUT', body: form });
+  }
+
+  it('can correct a candidate’s details and photo, with a reason; the change is logged with before and after', async () => {
+    const { a } = await withTwoNominations();
+    const res = await editDetails(editForm({ ballotName: 'Savitribai Phule', city: 'Mississauga' }, { bytes: PNG, type: 'image/png' }), idParams(a));
+    expect(res.status).toBe(200);
+    expect(await json(res)).toEqual({ ok: true, changed: true });
+
+    const row = state.sqlite.prepare('SELECT ballotName, city, about, photoKey, photoContentType FROM "Nomination" WHERE id = ?').get(a) as Record<string, string>;
+    expect(row).toMatchObject({ ballotName: 'Savitribai Phule', city: 'Mississauga', photoContentType: 'image/png' });
+    expect(row.photoKey).toMatch(new RegExp(`^nominations/el1/${a}-\\d+\\.png$`));
+    // The original photo is kept for the record
+    expect(bucket.objects.has(`nominations/el1/${a}.jpg`)).toBe(true);
+    expect(bucket.objects.has(row.photoKey)).toBe(true);
+
+    const { entries } = await json<{ entries: Array<{ action: string; actorEmail: string; details: Record<string, unknown> }> }>(await getLog(getReq('/'), idParams(a)));
+    const edit = entries.find((e) => e.action === 'details_edited');
+    expect(edit).toMatchObject({
+      actorEmail: 'comm@example.org',
+      details: {
+        reason: 'Candidate emailed a correction.',
+        changes: { ballotName: { from: 'Savitri Phule', to: 'Savitribai Phule' }, city: { from: 'Brampton', to: 'Mississauga' } },
+        photo: { fromKey: `nominations/el1/${a}.jpg` },
+      },
+    });
+
+    // The review list points at the new photo, so browsers don't show a cached old one
+    const review = await json<{ nominations: Array<{ id: string; photoUrl: string }> }>(await getReview(getReq('/api/elections/review')));
+    expect(review.nominations.find((n) => n.id === a)?.photoUrl).toContain('?v=');
+    const photo = await getPhoto(getReq('/'), idParams(a));
+    expect(photo.headers.get('content-type')).toBe('image/png');
+  });
+
+  it('applies the nomination form’s rules and requires a reason', async () => {
+    const { a } = await withTwoNominations();
+    const res = await editDetails(editForm({ reason: '', ballotName: '', about: 'word '.repeat(151), postId: 'other-post' }), idParams(a));
+    expect(res.status).toBe(400);
+    const body = await json<{ fieldErrors: Record<string, string> }>(res);
+    expect(Object.keys(body.fieldErrors).sort()).toEqual(['about', 'ballotName', 'reason']);
+
+    const wrongPost = await editDetails(editForm({ postId: 'other-post' }), idParams(a));
+    expect((await json<{ fieldErrors: Record<string, string> }>(wrongPost)).fieldErrors.postId).toBeDefined();
+
+    const badPhoto = await editDetails(editForm({}, { bytes: new Uint8Array([1, 2, 3]), type: 'image/png' }), idParams(a));
+    expect((await json<{ fieldErrors: Record<string, string> }>(badPhoto)).fieldErrors.photo).toBeDefined();
+
+    expect(await json(await editDetails(editForm(), idParams(a)))).toEqual({ ok: true, changed: false });
+  });
+
+  it('only Commissioners can edit, and not after the election is complete', async () => {
+    const { a } = await withTwoNominations();
+    as('voter@example.org');
+    expect((await editDetails(editForm({ city: 'Ajax' }), idParams(a))).status).toBe(403);
+    as('admin@example.org', 'ADMIN');
+    expect((await editDetails(editForm({ city: 'Ajax' }), idParams(a))).status).toBe(403);
+
+    as('comm@example.org');
+    state.sqlite.prepare('UPDATE "Election" SET status = ? WHERE id = ?').run('completed', 'el1');
+    expect((await editDetails(editForm({ city: 'Ajax' }), idParams(a))).status).toBe(403);
+    expect((state.sqlite.prepare('SELECT city FROM "Nomination" WHERE id = ?').get(a) as { city: string }).city).toBe('Brampton');
   });
 
   it('export a CSV and a ZIP of photos named to match', async () => {

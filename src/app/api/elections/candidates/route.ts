@@ -32,6 +32,7 @@ export async function GET() {
       city: nominations.city,
       about: nominations.about,
       goals: nominations.goals,
+      photoKey: nominations.photoKey,
     })
     .from(nominations)
     .innerJoin(electionPosts, eq(electionPosts.id, nominations.postId))
@@ -41,6 +42,6 @@ export async function GET() {
   return NextResponse.json({
     published: true,
     election: { title: election.title },
-    candidates: rows.map((r) => ({ ...r, photoUrl: nominationPhotoUrl(r.id) })),
+    candidates: rows.map(({ photoKey, ...r }) => ({ ...r, photoUrl: nominationPhotoUrl(r.id, photoKey) })),
   });
 }

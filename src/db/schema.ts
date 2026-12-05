@@ -331,6 +331,7 @@ export const memberEmails = sqliteTable('MemberEmail', {
   templateId:     text('templateId'),
   sentBy:         text('sentBy').notNull(),
   recipientCount: integer('recipientCount').notNull(),
+  attachments:    text('attachments').notNull().default('[]'), // JSON: [{ id, name, type, size }]
   createdAt:      text('createdAt').notNull(),
 });
 
