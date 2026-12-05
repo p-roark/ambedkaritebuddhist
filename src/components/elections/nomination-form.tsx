@@ -12,6 +12,7 @@ import {
   type NominationFieldName,
 } from '@/lib/elections';
 import type { ElectionPost } from './types';
+import { PhotoPicker } from './photo-picker';
 
 type Props = {
   electionId: string;
@@ -64,12 +65,6 @@ export function NominationForm({ electionId, posts, fullName, email, onSubmitted
   const toggleDeclaration = (id: DeclarationId, checked: boolean) => {
     setDeclarations((prev) => (checked ? [...prev, id] : prev.filter((d) => d !== id)));
     if (errors.declarations) setErrors((prev) => ({ ...prev, declarations: undefined }));
-  };
-
-  const choosePhoto = (file: File | null) => {
-    setPhoto(file);
-    const problem = file ? checkPhotoFile(file) : null;
-    setErrors((prev) => ({ ...prev, photo: problem ?? undefined }));
   };
 
   const showErrors = (fieldErrors: NominationErrors, message: string) => {
@@ -302,25 +297,18 @@ export function NominationForm({ electionId, posts, fullName, email, onSubmitted
         <div>
           {label('photo', 'Photo')}
           <p id="nom-photo-hint" className="mb-2 text-sm text-text-medium">
-            A JPG or PNG under 5 MB, with a clear view of your face. It stays private until the Commissioners publish candidates.
+            Take a photo now or choose one, with a clear view of your face. Large photos are made smaller automatically. It stays private until the Commissioners publish candidates.
           </p>
-          <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-            {photoPreview && !errors.photo ? (
-              // eslint-disable-next-line @next/next/no-img-element -- local preview of the chosen file
-              <img src={photoPreview} alt="Preview of your photo" className="h-32 w-32 rounded-xl object-cover border border-slate-200" />
-            ) : (
-              <div aria-hidden="true" className="h-32 w-32 rounded-xl border-2 border-dashed border-slate-300 flex items-center justify-center text-4xl text-slate-300">
-                🪷
-              </div>
-            )}
-            <input
-              {...fieldProps('photo', 'nom-photo-hint')}
-              type="file"
-              accept="image/jpeg,image/png"
-              onChange={(e) => choosePhoto(e.target.files?.[0] ?? null)}
-              className="scroll-mt-28 block w-full text-base text-slate-700 file:mr-4 file:rounded-xl file:border-0 file:bg-primary-blue file:px-4 file:py-2.5 file:text-white file:font-semibold hover:file:bg-primary-blue/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-blue/40 rounded-xl"
-            />
-          </div>
+          <PhotoPicker
+            id="nom-photo"
+            describedBy={describedBy('photo', 'nom-photo-hint')}
+            invalid={Boolean(errors.photo)}
+            previewUrl={photoPreview}
+            onPhoto={(file, problem) => {
+              setPhoto(file);
+              setErrors((prev) => ({ ...prev, photo: problem ?? (file ? checkPhotoFile(file) : null) ?? undefined }));
+            }}
+          />
           {errorText('photo')}
         </div>
       </section>
