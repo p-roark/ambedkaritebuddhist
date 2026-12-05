@@ -119,6 +119,12 @@ export function validateNomination(
   return { ok: true, value: { postId, ballotName, phone, city, about, goals, declarations } };
 }
 
+/** Fields Election Commissioners may correct. Name and email come from the member's account. */
+export const COMMISSIONER_EDITABLE_FIELDS = ['postId', 'ballotName', 'phone', 'city', 'about', 'goals'] as const;
+export type CommissionerEditableField = (typeof COMMISSIONER_EDITABLE_FIELDS)[number];
+/** Longest reason a Commissioner can give for editing a candidate's details. */
+export const MAX_EDIT_REASON = 500;
+
 /** Browser-side photo check, before upload. Returns an error message or null. */
 export function checkPhotoFile(file: { type: string; size: number } | null | undefined): string | null {
   if (!file || file.size === 0) return 'Add a photo of yourself with a clear view of your face.';

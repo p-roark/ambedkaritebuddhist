@@ -56,6 +56,7 @@ export async function GET() {
             about: nominations.about,
             goals: nominations.goals,
             submittedAtToronto: nominations.submittedAtToronto,
+            photoKey: nominations.photoKey,
           })
           .from(nominations)
           .innerJoin(electionPosts, eq(electionPosts.id, nominations.postId))
@@ -92,6 +93,6 @@ export async function GET() {
       isVoter,
       isCommissioner,
     },
-    nomination: mine ? { ...mine, photoUrl: nominationPhotoUrl(mine.id) } : null,
+    nomination: mine ? (({ photoKey, ...rest }) => ({ ...rest, photoUrl: nominationPhotoUrl(rest.id, photoKey) }))(mine) : null,
   });
 }

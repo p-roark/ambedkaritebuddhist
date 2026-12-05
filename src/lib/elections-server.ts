@@ -111,8 +111,10 @@ export async function requireCommissioner(): Promise<
 }
 
 /** URL of a nomination's photo (access is checked by the photo route). */
-export function nominationPhotoUrl(nominationId: string): string {
-  return `/api/elections/nominations/${encodeURIComponent(nominationId)}/photo`;
+export function nominationPhotoUrl(nominationId: string, version?: string): string {
+  const url = `/api/elections/nominations/${encodeURIComponent(nominationId)}/photo`;
+  // The version (e.g. the stored photo key) changes when a Commissioner replaces the photo, so browsers don't show a cached old one
+  return version ? `${url}?v=${encodeURIComponent(version.slice(-24))}` : url;
 }
 
 /** The election a Commissioners' request is about: ?electionId=…, else the current one. */
