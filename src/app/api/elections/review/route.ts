@@ -27,6 +27,7 @@ export async function GET(request: NextRequest) {
   const rows = await db
     .select({
       id: nominations.id,
+      postId: nominations.postId,
       postTitle: electionPosts.title,
       fullName: nominations.fullName,
       email: nominations.email,
@@ -42,6 +43,7 @@ export async function GET(request: NextRequest) {
       submittedAt: nominations.submittedAt,
       submittedAtToronto: nominations.submittedAtToronto,
       declarationsVersion: nominations.declarationsVersion,
+      photoKey: nominations.photoKey,
     })
     .from(nominations)
     .innerJoin(electionPosts, eq(electionPosts.id, nominations.postId))
@@ -64,9 +66,14 @@ export async function GET(request: NextRequest) {
       candidatesPublishedAtToronto: election.candidatesPublishedAt ? formatTorontoTimestamp(election.candidatesPublishedAt) : null,
       candidatesPublishedBy: election.candidatesPublishedBy,
     },
-    nominations: rows.map((r) => ({
+    posts: await db
+      .select({ id: electionPosts.id, title: electionPosts.title })
+      .from(electionPosts)
+      .where(eq(electionPosts.electionId, election.id))
+      .orderBy(asc(electionPosts.displayOrder)),
+    nominations: rows.map(({ photoKey, ...r }) => ({
       ...r,
-      photoUrl: nominationPhotoUrl(r.id),
+      photoUrl: nominationPhotoUrl(r.id, photoKey),
       statusUpdatedAtToronto: r.statusUpdatedAt ? formatTorontoTimestamp(r.statusUpdatedAt) : null,
     })),
   });

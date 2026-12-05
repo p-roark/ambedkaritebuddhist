@@ -6,9 +6,11 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { Card, ElectionPageShell, ProfileText, Spinner } from '@/components/elections/page-shell';
 import { NOMINATION_STATUSES, type ElectionWindow, type NominationStatus } from '@/lib/elections';
+import { EDIT_FIELD_LABELS, EditNominationForm } from '@/components/elections/edit-nomination-form';
 
 type ReviewNomination = {
   id: string;
+  postId: string;
   postTitle: string;
   fullName: string;
   email: string;
@@ -41,6 +43,7 @@ type ReviewResponse = {
     candidatesPublishedAtToronto: string | null;
     candidatesPublishedBy: string | null;
   } | null;
+  posts?: Array<{ id: string; title: string }>;
   nominations: ReviewNomination[];
 };
 type LogEntry = {
@@ -65,6 +68,7 @@ const ACTION_LABELS: Record<string, string> = {
   nomination_submitted: 'Nomination submitted',
   status_changed: 'Status changed',
   note_changed: 'Note changed',
+  details_edited: 'Details edited by a Commissioner',
 };
 
 const buttonClass =
@@ -265,7 +269,7 @@ function Review() {
               )}
             </Card>
 
-            {selected && <NominationDetail key={selected.id} nomination={selected} onChanged={reload} onClose={() => setSelectedId(null)} />}
+            {selected && <NominationDetail key={selected.id} nomination={selected} posts={data?.posts ?? []} canEdit={data?.election?.status !== 'completed' && data?.election?.status !== 'archived'} onChanged={reload} onClose={() => setSelectedId(null)} />}
 
             <p className="text-sm text-text-medium">
               <Link href="/elections" className="text-primary-blue underline">Back to the election page</Link>
@@ -471,7 +475,21 @@ function CompleteControl({
   );
 }
 
-function NominationDetail({ nomination, onChanged, onClose }: { nomination: ReviewNomination; onChanged: () => Promise<unknown>; onClose: () => void }) {
+function NominationDetail({
+  nomination,
+  posts,
+  canEdit,
+  onChanged,
+  onClose,
+}: {
+  nomination: ReviewNomination;
+  posts: Array<{ id: string; title: string }>;
+  canEdit: boolean;
+  onChanged: () => Promise<unknown>;
+  onClose: () => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [edited, setEdited] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [status, setStatus] = useState<NominationStatus>(nomination.status);
   const [note, setNote] = useState(nomination.commissionerNote ?? '');
@@ -493,7 +511,7 @@ function NominationDetail({ nomination, onChanged, onClose }: { nomination: Revi
     return () => {
       alive = false;
     };
-  }, [nomination.id, nomination.status, nomination.commissionerNote]);
+  }, [nomination.id, nomination.status, nomination.commissionerNote, nomination.photoUrl, nomination.about, nomination.goals, nomination.ballotName, nomination.city, nomination.phone, nomination.postId]);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -520,10 +538,41 @@ function NominationDetail({ nomination, onChanged, onClose }: { nomination: Revi
         <h2 ref={headingRef} tabIndex={-1} className="text-xl font-bold text-text-dark focus:outline-none">
           {nomination.ballotName}
         </h2>
-        <button type="button" onClick={onClose} className={`${buttonClass} bg-white border-slate-300 text-slate-700 hover:bg-slate-50`}>
-          Close
-        </button>
+        <div className="flex flex-wrap justify-end gap-2">
+          {canEdit && !editing && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditing(true);
+                setEdited(false);
+              }}
+              className={`${buttonClass} bg-white border-primary-blue text-primary-blue hover:bg-primary-blue/5`}
+            >
+              Edit details
+            </button>
+          )}
+          <button type="button" onClick={onClose} className={`${buttonClass} bg-white border-slate-300 text-slate-700 hover:bg-slate-50`}>
+            Close
+          </button>
+        </div>
       </div>
+      {edited && (
+        <p role="status" className="mt-3 rounded-lg bg-green-50 p-3 text-sm text-green-900">
+          Changes saved and recorded in the history.
+        </p>
+      )}
+      {editing && (
+        <EditNominationForm
+          nomination={nomination}
+          posts={posts}
+          onCancel={() => setEditing(false)}
+          onSaved={async () => {
+            await onChanged();
+            setEditing(false);
+            setEdited(true);
+          }}
+        />
+      )}
 
       <div className="mt-4 flex flex-col md:flex-row gap-6">
         <a href={nomination.photoUrl} target="_blank" rel="noopener" className="shrink-0">
@@ -610,11 +659,35 @@ function NominationDetail({ nomination, onChanged, onClose }: { nomination: Revi
                   </p>
                 )}
                 {'noteAfter' in entry.details && <p className="text-text-dark">Note: {String(entry.details.noteAfter ?? '(removed)')}</p>}
+                {entry.action === 'details_edited' && <EditSummary details={entry.details} posts={posts} />}
               </li>
             ))}
           </ol>
         )}
       </details>
     </Card>
+  );
+}
+
+/** One "details edited" history entry: the reason and what changed. */
+function EditSummary({ details, posts }: { details: Record<string, unknown>; posts: Array<{ id: string; title: string }> }) {
+  const changes = (details.changes ?? {}) as Record<string, { from: string; to: string }>;
+  const postName = (id: string) => posts.find((p) => p.id === id)?.title ?? id;
+  const short = (field: string, value: string) => {
+    const text = field === 'postId' ? postName(value) : value;
+    return text.length > 80 ? `${text.slice(0, 80)}…` : text;
+  };
+  return (
+    <div className="mt-1 space-y-1 text-text-dark">
+      <p>Reason: {String(details.reason ?? '')}</p>
+      <ul className="list-disc pl-5">
+        {Object.entries(changes).map(([field, change]) => (
+          <li key={field}>
+            {EDIT_FIELD_LABELS[field] ?? field}: “{short(field, change.from)}” → “{short(field, change.to)}”
+          </li>
+        ))}
+        {details.photo ? <li>Photo replaced (the earlier photo is kept)</li> : null}
+      </ul>
+    </div>
   );
 }
